@@ -354,7 +354,7 @@ function lireTicket(t){
   return o;
 }
 function reponseDe(t){ var f=t.fil||[]; for(var k=f.length-1;k>=0;k--){ if(!/^\[agent:/i.test(f[k].body||"")) return f[k].body; } return null; }
-function attendMoi(t){ var f=t.fil||[]; return !f.length || /^\[agent:/i.test(f[f.length-1].body||""); }
+function attendMoi(t){ var f=t.fil||[]; if(!f.length) return true; var d=f[f.length-1].body||""; return /^\[agent:/i.test(d) && !/^\[agent:[^\]]+\]\s*Fait\s*:/i.test(d); }
 function filTicket(t){
   var h="", f=(t.fil||[]), dernierMoi=-1; f.forEach(function(c,k){ if(!/^\[agent:/i.test(c.body||"")) dernierMoi=k; });
   f.forEach(function(c,k){ if(t.state==="open" && !/^\[agent:/i.test(c.body||"") && k<=dernierMoi && !f.slice(k+1).some(function(x){return /^\[agent:/i.test(x.body||"");})) return; var m=/^\[agent:([a-z-]+)\][ \t]*\n?/i.exec(c.body||""); var x=m?nomAgent(m[1].toLowerCase()):null; h+= m ? msgAgent(x?x[1]:m[1],c.created_at,(c.body||"").slice(m[0].length)) : msgMoi(c.body); });
