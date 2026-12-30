@@ -136,10 +136,14 @@ body.chat-ouvert .banner{margin:12px 16px 0}
 .tligne span{flex:1;min-width:0;overflow-wrap:anywhere;font-weight:700;color:var(--title);line-height:1.45}
 .tligne button{height:34px;padding:0 14px;font-size:12px;flex:none}
 .banner.ok{background:var(--p-green-bg);color:var(--p-green)}
-.tcorr.rep{background:var(--p-green-bg);color:var(--p-green)}
+.tcorr.rep{white-space:pre-wrap;background:var(--p-green-bg);color:var(--p-green)}
 .tcorr.rep small{color:var(--p-green)}
 .tligne small{flex:none;width:74px;font-size:10px;font-weight:800;text-transform:uppercase;letter-spacing:.1em;color:var(--muted)}
 .row.hist[data-pr]:hover .b div{text-decoration:underline}
+.tform{display:grid;gap:10px;margin-top:14px}
+.tform label{display:grid;gap:5px}
+.tform span{font-size:12px;font-weight:800;color:var(--title)}
+.tform textarea{margin:0;min-height:42px;font-size:14px}
 .tattente,.trep{margin:10px 0 0;font-size:11px;color:var(--muted)}
 .trep{color:var(--p-green);font-weight:700}
 .tfil{margin-top:14px;padding-top:14px;border-top:1px solid var(--border)}
@@ -207,7 +211,7 @@ var store = {
 };
 var etat = { agent:"chef", onglet:"equipe", demo:false, journal:[], sites:[], gsc:null, journalLong:[], site:"", filtreStatut:"actif", sousTickets:"attente", prs:{}, rouvert:{}, info:null, tickets:[], historique:[], demandes:[], fusions:[], recaps:[], clients:[], erreur:null, filtreAgent:"", filtreSite:"" };
 
-function saisieEnCours(){ var a=document.activeElement; if(a && (a.tagName==="TEXTAREA"||a.tagName==="INPUT") && a.value) return true; var m=document.getElementById("msg"); return !!(m && m.value); }
+function saisieEnCours(){ var a=document.activeElement; var zs=document.querySelectorAll('textarea[data-champ]'); for(var q=0;q<zs.length;q++){ if(zs[q].value) return true; } if(a && (a.tagName==="TEXTAREA"||a.tagName==="INPUT") && a.value) return true; var m=document.getElementById("msg"); return !!(m && m.value); }
 function esc(s){ return String(s==null?"":s).replace(/[&<>"']/g,function(c){return {"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c];}); }
 function lienSur(u){ return /^https:\/\/github\.com\//.test(u||"") ? u : null; }
 function jour(d){ var p=function(n){return (n<10?"0":"")+n;}; return d.getFullYear()+"-"+p(d.getMonth()+1)+"-"+p(d.getDate()); }
@@ -338,14 +342,15 @@ function vueEquipe(){
   return h+'</div>';
 }
 function lireTicket(t){
-  var o={options:[],champs:{}};
+  var o={options:[],champs:{},aRemplir:[]};
   (t.body||"").split("\n").forEach(function(l){
     var m=/^\s*([A-D])\s*:\s*(.+)$/.exec(l); if(m){ o.options.push({lettre:m[1],texte:m[2].trim()}); return; }
-    var c=/^\s*([^:]{2,40}?)\s*:\s*(.+)$/.exec(l); if(c) o.champs[c[1].trim().toLowerCase()]=c[2].trim();
+    var c=/^\s*([^:]{2,40}?)\s*:\s*(.+)$/.exec(l); if(c){ if(c[1].trim().toLowerCase()==="champ") o.aRemplir.push(c[2].trim()); else o.champs[c[1].trim().toLowerCase()]=c[2].trim(); }
   });
   var c=o.champs;
-  o.type=o.options.length?"decision":"proposition";
-  o.titre=c["question"]||c["problème"]||(t.title||"").replace(/^\[[^\]]+\]\s*/,"");
+  o.type=(o.aRemplir.length||/^\[information\]/i.test(t.title||""))?"information":(o.options.length?"decision":"proposition");
+  o.pour=c["pour"]||"";
+  o.titre=c["question"]||c["problème"]||c["besoin"]||(t.title||"").replace(/^\[[^\]]+\]\s*/,"");
   o.constat=c["constat"]||c["preuve"]||"";
   o.correction=c["correction proposée"]||c["correction"]||"";
   o.site=c["site"]||""; o.gravite=c["gravité"]||""; o.attente=c["en attendant"]||"";
@@ -362,19 +367,22 @@ function filTicket(t){
 }
 function carteTicket(t,clos){
   var o=lireTicket(t), ag=nomAgent(o.agent), rep=reponseDe(t), enCours=!clos&&!attendMoi(t), aMoi=!clos&&(attendMoi(t)||!!etat.rouvert[t.number]);
-  var h='<article class="ticket'+(aMoi?" a-moi":"")+'"><div class="tpills"><span class="tag '+(o.type==="decision"?"en_cours":"en_attente")+'">'+(o.type==="decision"?"Décision":"Proposition")+'</span>'+(o.site?'<span class="tag">'+esc(o.site)+'</span>':'')+(ag?'<span class="tag">'+esc(ag[1])+'</span>':'')+(o.gravite?'<span class="tag '+(/critique/i.test(o.gravite)?"echec":"")+'">'+esc(o.gravite)+'</span>':'')+(clos?'<span class="tag termine">traité le '+esc(new Date(t.closed_at).toLocaleDateString("fr-FR"))+'</span>':'')+'</div>';
+  var h='<article class="ticket'+(aMoi?" a-moi":"")+'"><div class="tpills"><span class="tag '+(o.type==="decision"?"en_cours":"en_attente")+'">'+(o.type==="decision"?"Décision":o.type==="information"?"Information":"Proposition")+'</span>'+(o.site?'<span class="tag">'+esc(o.site)+'</span>':'')+(ag?'<span class="tag">'+esc(ag[1])+'</span>':'')+(o.gravite?'<span class="tag '+(/critique/i.test(o.gravite)?"echec":"")+'">'+esc(o.gravite)+'</span>':'')+(clos?'<span class="tag termine">traité le '+esc(new Date(t.closed_at).toLocaleDateString("fr-FR"))+'</span>':'')+'</div>';
   h+='<h3>'+esc(o.titre)+'</h3>';
   if(o.constat) h+='<p class="tconstat">'+esc(o.constat)+'</p>';
   if(o.correction) h+='<div class="tcorr"><small>Ce qu\'il propose</small>'+esc(o.correction)+'</div>';
   if(o.options.length){ h+='<div class="tchoix">'; o.options.forEach(function(x){ h+='<div class="tligne"><b>'+x.lettre+'</b><span>'+esc(x.texte)+'</span>'+(aMoi?'<button data-ticket="'+t.number+'" data-lettre="'+x.lettre+'">Choisir</button>':'')+'</div>'; }); h+='</div>'; }
+  if(o.pour) h+='<div class="tcorr"><small>À quoi ça sert</small>'+esc(o.pour.charAt(0).toUpperCase()+o.pour.slice(1))+'</div>';
+  if(o.aRemplir.length && aMoi){ h+='<div class="tform">'; o.aRemplir.forEach(function(lib,k){ h+='<label><span>'+esc(lib)+'</span><textarea rows="1" data-champ="'+k+'" data-lib="'+esc(lib)+'" placeholder="Laisse vide si tu ne l\'as pas encore"></textarea></label>'; }); h+='</div>'; }
   if(o.attente && !clos) h+='<p class="tattente">En attendant : '+esc(o.attente)+'</p>';
   h+=filTicket(t);
   if(clos) return h+'</article>';
   if(enCours && rep && !etat.rouvert[t.number]) h+='<div class="tcorr rep"><small>Ta réponse, en cours de traitement</small>'+esc(rep)+'</div>';
   h+='<div class="tactions">';
-  if(aMoi && !o.options.length) h+='<button class="pri" data-ticket="'+t.number+'" data-lettre="Accepté">Accepter</button><button data-ticket="'+t.number+'" data-lettre="Refusé">Refuser</button>';
+  if(aMoi && o.aRemplir.length) h+='<button class="pri" data-infos="'+t.number+'">Valider ces informations</button>';
+  else if(aMoi && !o.options.length) h+='<button class="pri" data-ticket="'+t.number+'" data-lettre="Accepté">Accepter</button><button data-ticket="'+t.number+'" data-lettre="Refusé">Refuser</button>';
   if(enCours && !etat.rouvert[t.number]) h+='<button data-rouvrir="'+t.number+'">Changer ma réponse</button>';
-  h+='<input data-rep="'+t.number+'" placeholder="'+(enCours?"Ajouter une précision":"Ou réponds-lui ici")+'"><button data-repondre="'+t.number+'">Envoyer</button></div></article>';
+  h+='<input data-rep="'+t.number+'" placeholder="'+(enCours?"Ajouter une précision":o.aRemplir.length?"Ou écris-lui autre chose":"Ou réponds-lui ici")+'"><button data-repondre="'+t.number+'">Envoyer</button></div></article>';
   return h;
 }
 function infosPr(p){ var m=/github\.com\/([^\/]+)\/([^\/]+)\/pull\/(\d+)/.exec(p.html_url||""); return m?{o:m[1],r:m[2],n:m[3]}:null; }
@@ -389,9 +397,15 @@ function cartePr(p){
   return h;
 }
 function vueTickets(){
-  var att=etat.tickets.filter(attendMoi), cours=etat.tickets.filter(function(t){return !attendMoi(t);}), v=etat.sousTickets;
-  var sw='<div class="switch">'+[["attente","En attente",att.length+etat.fusions.length],["cours","En cours",cours.length],["traites","Traités",etat.historique.length]].map(function(o){ return '<button data-sous="'+o[0]+'" class="'+(v===o[0]?"on":"")+'">'+o[1]+' ('+o[2]+')</button>'; }).join("")+'</div>';
+  var tousAtt=etat.tickets.filter(attendMoi), infos=tousAtt.filter(function(t){return lireTicket(t).type==="information";}), att=tousAtt.filter(function(t){return lireTicket(t).type!=="information";}), cours=etat.tickets.filter(function(t){return !attendMoi(t);}), v=etat.sousTickets;
+  var sw='<div class="switch">'+[["attente","En attente",att.length+etat.fusions.length],["infos","Infos à fournir",infos.length],["cours","En cours",cours.length],["traites","Traités",etat.historique.length]].map(function(o){ return '<button data-sous="'+o[0]+'" class="'+(v===o[0]?"on":"")+'">'+o[1]+' ('+o[2]+')</button>'; }).join("")+'</div>';
   if(v==="traites") return sw+vueHistorique();
+  if(v==="infos"){
+    var f=sw+'<h2>Informations à fournir ('+infos.length+')</h2><p class="tattente" style="margin:-4px 0 12px">Remplis ce que tu as et valide. L\'agent termine sa tâche dès qu\'il a l\'information, et continue le reste en attendant.</p>';
+    if(!infos.length) f+='<div class="vide">Aucune information demandée.</div>';
+    infos.forEach(function(t){ f+=carteTicket(t,false); });
+    return f;
+  }
   if(v==="cours"){
     var c=sw+'<h2>En cours de traitement ('+cours.length+')</h2>';
     if(!cours.length) c+='<div class="vide">Rien en cours. Un ticket arrive ici dès que tu y as répondu, et y reste jusqu\'à ce que l\'agent ait terminé.</div>';
@@ -405,6 +419,15 @@ function vueTickets(){
   if(!etat.fusions.length) h+='<div class="vide">Rien à valider.</div>';
   etat.fusions.forEach(function(p){ h+=cartePr(p); });
   return h;
+}
+function envoyerInfos(num,bouton){
+  var carte=bouton.closest("article"), lignes=[], vides=0;
+  carte.querySelectorAll("textarea[data-champ]").forEach(function(z){ var v=(z.value||"").trim().replace(/\s*\n\s*/g," "); if(v) lignes.push(z.dataset.lib+" : "+v); else vides++; });
+  if(!lignes.length){ etat.erreur="Remplis au moins une information avant de valider."; rendre(); return; }
+  if(etat.demo){ etat.erreur="Mode exemple : rien n'a été envoyé."; rendre(); return; }
+  carte.querySelectorAll("button,input,textarea").forEach(function(b){ b.disabled=true; }); bouton.textContent="Envoi…";
+  var corps=lignes.join("\n")+(vides?"\n("+vides+" information"+(vides>1?"s":"")+" pas encore disponible"+(vides>1?"s":"")+")":"");
+  gh("/repos/"+REPO+"/issues/"+num+"/comments",{methode:"POST",corps:{body:corps}}).then(function(){ etat.rouvert[num]=false; etat.info="Informations envoyées. L'agent peut terminer sa tâche."; return charger(); }).catch(function(e){ etat.erreur=e.message; rendre(); });
 }
 function voirPr(url){
   var p=null; etat.fusions.forEach(function(x){ if(x.html_url===url) p=x; }); var k=p&&infosPr(p); if(!k) return;
@@ -427,7 +450,7 @@ function vueHistorique(){
   etat.historique.forEach(function(t){
     if(t.ouvert){ h+=carteTicket(t,true); return; }
     var o=lireTicket(t);
-    h+='<div class="row hist" data-voir="'+t.number+'"><time>'+esc(new Date(t.closed_at).toLocaleDateString("fr-FR",{day:"2-digit",month:"2-digit"}))+'</time><div class="b">'+(o.site?'<span class="tag">'+esc(o.site)+'</span>':'')+'<span class="tag '+(o.type==="decision"?"en_cours":"en_attente")+'">'+(o.type==="decision"?"Décision":"Proposition")+'</span><div>'+esc(o.titre)+'</div></div><button data-voir="'+t.number+'">Voir</button></div>';
+    h+='<div class="row hist" data-voir="'+t.number+'"><time>'+esc(new Date(t.closed_at).toLocaleDateString("fr-FR",{day:"2-digit",month:"2-digit"}))+'</time><div class="b">'+(o.site?'<span class="tag">'+esc(o.site)+'</span>':'')+'<span class="tag '+(o.type==="decision"?"en_cours":"en_attente")+'">'+(o.type==="decision"?"Décision":o.type==="information"?"Information":"Proposition")+'</span><div>'+esc(o.titre)+'</div></div><button data-voir="'+t.number+'">Voir</button></div>';
   });
   return h;
 }
@@ -585,6 +608,7 @@ document.addEventListener("click",function(e){
   else if(t.dataset.pr){ voirPr(t.dataset.pr); }
   else if(t.dataset.prfermer){ delete etat.prs[t.dataset.prfermer]; rendre(); }
   else if(t.dataset.fusion){ fusionner(t.dataset.fusion,t); }
+  else if(t.dataset.infos){ envoyerInfos(t.dataset.infos,t); }
   else if(t.dataset.rouvrir){ etat.rouvert[t.dataset.rouvrir]=true; rendre(); }
   else if(t.dataset.voir){ voirTicket(t.dataset.voir); }
   else if(t.dataset.voirh){ etat.sousTickets="traites"; etat.onglet="tickets"; voirTicket(t.dataset.voirh); window.scrollTo(0,0); }
@@ -638,7 +662,7 @@ function donneesExemple(){
   etat.sites=[{id:"site-exemple-a",nom:"Site exemple A",repo:"exemple/site-exemple-a",domaine:"exemple-a.fr",hebergement:"vps",deploiement:"auto",agent_peut_deployer:"oui",blog:"non",offre:"a_confirmer",commercial:"Prénom",statut:"actif",notes:null},{id:"site-exemple-c",nom:"Site exemple C",repo:"exemple/site-exemple-c",domaine:"exemple-c.fr",hebergement:"a_confirmer",deploiement:"a_confirmer",agent_peut_deployer:"a_confirmer",blog:"oui",offre:"a_confirmer",commercial:"Prénom",statut:"actif",notes:"Note d'exemple sur ce site."},{id:"site-exemple-e",nom:"Site exemple E",repo:"a_confirmer",domaine:"a_confirmer",statut:"preprod",commercial:"Prénom"}];
   etat.gsc={releve_le:"2026-12-30",periode:{jours:28},sites:{"exemple-a.fr":{id:"site-exemple-a",propriete:"exemple-a.fr",etat:"ok",periode:{clics:120,impressions:2600,ctr:0.046,position:8.6,clics_mobile:89},precedente:{clics:95,impressions:2100,position:9.4},requetes:[{requete:"exemple de recherche",clics:21,impressions:80,position:4.2},{requete:"autre recherche d'exemple",clics:5,impressions:156,position:9.7}]},"exemple-c.fr":{id:"site-exemple-c",propriete:"exemple-c.fr",etat:"non_verifiee"}}};
   etat.historique=[{number:8,state:"closed",closed_at:il(4000),comments:0,title:"[proposition] Site exemple D : lien cassé",body:"Agent : sentinelle\nSite : Site exemple D\nProblème : le lien vers la page contact est cassé\nPreuve : pied de page, toutes les pages\nCorrection proposée : corriger l'adresse du lien sur les 6 pages",fil:[{user:{login:"arsnplp"},created_at:il(4100),body:"Accepté"},{user:{login:"arsnplp"},created_at:il(4010),body:"[agent:ouvrier]\nFait : lien corrigé sur 6 pages, demande de fusion validée."}]}];
-  etat.tickets=[{number:9,state:"open",comments:0,title:"[proposition] Site exemple A : images sans texte alternatif",html_url:"https://github.com/exemple/exemple/issues/9",body:"Agent : sentinelle\nSite : Site exemple A\nProblème : 12 images n'ont pas de texte alternatif\nPreuve : page d'accueil et page services\nGravité : important\nCorrection proposée : ajouter un texte alternatif descriptif sur les 12 images, sans toucher au reste\nRisque de la correction : aucun"},{number:1,state:"open",comments:2,fil:[{user:{login:"arsnplp"},created_at:"2026-12-30T10:00:00Z",body:"B"},{user:{login:"arsnplp"},created_at:"2026-12-30T10:01:00Z",body:"A"}],title:"[décision] Site exemple B : quelle adresse garder ?",html_url:"https://github.com/exemple/exemple/issues/1",body:"Agent : sentinelle\nSite : Site exemple B\nQuestion : quelle est l'adresse officielle du site ?\nConstat : le registre et le code du site ne disent pas la même chose\nA : exemple-b.fr. L'Ouvrier corrige les 13 pages.\nB : www.exemple-b.fr. Le code ne change pas, le registre est corrigé.\nEn attendant : aucun agent ne touche aux adresses de ce site\nRépondre : A ou B en commentaire"}];
+  etat.tickets=[{number:15,state:"open",comments:0,title:"[information] Site exemple F : mentions légales",body:"Agent : sentinelle\nSite : Site exemple F\nBesoin : informations légales manquantes sur la page mentions légales\nPour : compléter la page mentions légales, 1 page\nChamp : Raison sociale\nChamp : Numéro SIRET\nChamp : Directeur de la publication"},{number:9,state:"open",comments:0,title:"[proposition] Site exemple A : images sans texte alternatif",html_url:"https://github.com/exemple/exemple/issues/9",body:"Agent : sentinelle\nSite : Site exemple A\nProblème : 12 images n'ont pas de texte alternatif\nPreuve : page d'accueil et page services\nGravité : important\nCorrection proposée : ajouter un texte alternatif descriptif sur les 12 images, sans toucher au reste\nRisque de la correction : aucun"},{number:1,state:"open",comments:2,fil:[{user:{login:"arsnplp"},created_at:"2026-12-30T10:00:00Z",body:"B"},{user:{login:"arsnplp"},created_at:"2026-12-30T10:01:00Z",body:"A"}],title:"[décision] Site exemple B : quelle adresse garder ?",html_url:"https://github.com/exemple/exemple/issues/1",body:"Agent : sentinelle\nSite : Site exemple B\nQuestion : quelle est l'adresse officielle du site ?\nConstat : le registre et le code du site ne disent pas la même chose\nA : exemple-b.fr. L'Ouvrier corrige les 13 pages.\nB : www.exemple-b.fr. Le code ne change pas, le registre est corrigé.\nEn attendant : aucun agent ne touche aux adresses de ce site\nRépondre : A ou B en commentaire"}];
   etat.demandes=[{number:2,state:"open",title:"[demande:sentinelle] exemple",body:"Vérifie que tous les sites ont bien leurs mentions légales",created_at:il(50),comments:1,fil:[{user:{login:"arsnplp"},created_at:il(48),body:"[agent:sentinelle]\nCompris : contrôler la page de mentions légales sur tous les sites actifs\nSuite : je te donne la liste des sites où il manque quelque chose"}]}];
   etat.fusions=[{title:"[mission 001] nofollow sur le lien de pied de page",html_url:"https://github.com/exemple/exemple/pull/2",repository_url:"https://api.github.com/repos/exemple/site-exemple-a"}];
   etat.recaps=[{name:jour(n)+".md",path:"x",texte:"Récap du jour (exemple)\n\nFait\n- Site exemple C : article du mois rédigé (Rédacteur)\n- Tous les sites : relevé hebdomadaire (Sentinelle)\n\nEn attente de toi\n- Site exemple B : quelle adresse garder ?\n\nEn échec\n- Site exemple C : article refusé, un chiffre sans source (Relecteur)"}];
