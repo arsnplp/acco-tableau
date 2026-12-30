@@ -1,0 +1,283 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="robots" content="noindex, nofollow">
+<meta name="theme-color" content="#000000">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="Agents ACCO">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="apple-touch-icon" href="icone-180.png">
+<link rel="icon" href="icone-192.png">
+<title>Agents ACCO</title>
+<style>
+:root{--bg:#ffffff;--surface:#ffffff;--surface-2:#f5f5f5;--border:#dedede;--title:#090909;--text:#656565;--text-strong:#262626;--muted:#707070;--blue:#3f63e0;--pink:#dc2f2f;--yellow:#a87800;--green:#138a45;
+ --p-green:#296939;--p-green-bg:#edf8ef;--p-pink:#933a3a;--p-pink-bg:#fff2f2;--p-blue:#3358ce;--p-blue-bg:#edf1ff;--p-yellow:#7a5415;--p-yellow-bg:#fff8e0;--radius:10px;--radius-sm:8px;color-scheme:light}
+:root[data-theme="dark"]{--bg:#0e0e0f;--surface:#1a1a1b;--surface-2:#1e1e22;--border:#252729;--title:#ffffff;--text:#7a7d85;--text-strong:#c9cad0;--muted:#4b4e55;--blue:#6f839e;--pink:#d46a6a;--yellow:#e3d59b;--green:#9fb6a3;
+ --p-green:#9fb6a3;--p-green-bg:#1e1e22;--p-pink:#d46a6a;--p-pink-bg:#1e1e22;--p-blue:#6f839e;--p-blue-bg:#1e1e22;--p-yellow:#e3d59b;--p-yellow-bg:#1e1e22;--radius:12px;color-scheme:dark}
+*{box-sizing:border-box}
+html,body{margin:0;max-width:100%;overflow-x:clip;background:var(--bg);color:var(--text-strong);font:14px/1.45 Arial,"Helvetica Neue",Helvetica,sans-serif;-webkit-tap-highlight-color:transparent;overscroll-behavior-y:none}
+body{padding:0 0 calc(68px + env(safe-area-inset-bottom) + 16px)}
+h1,h2,h3{font-family:Arial,"Helvetica Neue",Helvetica,sans-serif;color:var(--title);font-weight:800;letter-spacing:-.02em}
+::selection{background:var(--blue);color:var(--bg)}
+.topbar{position:sticky;top:0;z-index:5;background:#000;color:#fff;display:flex;align-items:center;gap:8px;padding:11px 20px;padding-top:calc(11px + env(safe-area-inset-top))}
+.topbar img{height:22px;width:auto;display:block}
+.topbar .sp{flex:1}
+.topbar small{color:#bdbdbd;font-size:11px}
+.topbar button{width:38px;height:38px;padding:0;border-radius:99px;background:#1b1b1b;border:1px solid #3a3a3a;color:#fff;font-size:15px}
+.topbar button:hover{border-color:#fff}
+.entete{position:relative;background:#090909;color:#fff;padding:24px 20px 28px;border-bottom:1px solid #000}
+.entete p.sur{margin:0 0 12px;font-size:10px;font-weight:800;text-transform:uppercase;letter-spacing:.14em;color:rgba(255,255,255,.8)}
+.entete h1{margin:0;color:#fff;font-weight:800;line-height:1.04;letter-spacing:-.05em;font-size:clamp(28px,6.6vw,42px)}
+.entete p.sous{margin:12px 0 0;max-width:560px;font-size:13px;line-height:1.6;color:rgba(255,255,255,.85)}
+.stripe{position:absolute;left:0;bottom:0;height:4px;width:128px;background:linear-gradient(90deg,#6b8cff 0 25%,#ef4444 25% 50%,#eab308 50% 75%,#22c55e 75% 100%)}
+button{font:inherit;font-weight:600;color:var(--title);background:var(--surface);border:1px solid var(--border);border-radius:99px;padding:0 18px;height:40px;cursor:pointer}
+button:hover{border-color:var(--text)}
+button.pri{background:var(--title);color:var(--bg);border-color:var(--title)}
+button:disabled{opacity:.5}
+main{max-width:1100px;margin:0 auto;padding:20px 20px 0}
+.banner{background:var(--p-yellow-bg);border:1px solid var(--border);color:var(--p-yellow);border-radius:var(--radius);padding:10px 14px;margin-bottom:14px;font-size:13px;font-weight:700}
+.grid{display:grid;gap:12px;grid-template-columns:repeat(auto-fill,minmax(260px,1fr))}
+.card{background:var(--surface);border:1px solid var(--border);border-radius:var(--radius);padding:15px 17px;min-width:0}
+.card[data-agent]:hover{border-color:var(--title)}
+.card h3{margin:0 0 3px;font-size:16px;font-weight:850;letter-spacing:-.4px;display:flex;align-items:center;gap:9px}
+.card p{margin:5px 0 0;color:var(--text);font-size:12px}
+.dot{width:8px;height:8px;border-radius:99px;background:var(--muted);flex:none}
+.dot.travail{background:#22c55e}.dot.attente{background:#f59e0b}.dot.echec{background:#ef4444}
+.etat{font-size:12px;font-weight:700;margin-top:10px;color:var(--title)}
+.tag{display:inline-block;font-size:11px;font-weight:700;padding:3px 9px;border-radius:99px;background:var(--surface-2);color:var(--text-strong);margin:0 5px 5px 0}
+.tag.termine{color:var(--p-green);background:var(--p-green-bg)}.tag.echec{color:var(--p-pink);background:var(--p-pink-bg)}
+.tag.en_attente{color:var(--p-yellow);background:var(--p-yellow-bg)}.tag.demarre,.tag.en_cours{color:var(--p-blue);background:var(--p-blue-bg)}
+h2{font-size:18px;font-weight:850;letter-spacing:-.4px;margin:26px 0 12px}
+main>h2:first-child{margin-top:4px}
+.row{display:flex;gap:12px;padding:11px 0;border-bottom:1px solid var(--border);align-items:flex-start;font-size:13px}
+.row time{color:var(--muted);font-size:11px;font-weight:700;width:42px;flex:none;padding-top:4px}
+.row .b{flex:1;min-width:0}.row .b div{overflow-wrap:anywhere;font-weight:700;color:var(--title)}
+a{color:var(--p-blue);text-decoration:none;font-weight:700}a:hover{text-decoration:underline}
+pre{white-space:pre-wrap;overflow-wrap:anywhere;font:13px/1.6 Arial,"Helvetica Neue",Helvetica,sans-serif;color:var(--text-strong);margin:10px 0 0}
+.opts{display:flex;flex-wrap:wrap;gap:8px;margin-top:14px}
+.vide{color:var(--text);font-size:12px;padding:8px 0 4px}
+nav{position:fixed;bottom:0;left:0;right:0;background:var(--bg);border-top:1px solid var(--border);display:flex;padding-bottom:env(safe-area-inset-bottom);z-index:6}
+nav button{flex:1;height:68px;border:0;border-radius:0;background:none;padding:0 4px;color:var(--muted);font-size:12px;font-weight:700;border-top:2px solid transparent;margin-top:-1px}
+nav button.on{color:var(--title);font-weight:800;border-top-color:var(--title)}
+nav .n{background:var(--title);color:var(--bg);border-radius:99px;padding:1px 7px;font-size:10px;margin-left:5px}
+select,input{font:inherit;height:40px;background:var(--surface);color:var(--title);border:1px solid var(--border);border-radius:99px;padding:0 14px;max-width:100%;outline:none}
+select:hover,input:hover{border-color:var(--text)}
+.setup{max-width:560px;margin:0 auto}
+.setup input{width:100%;margin:10px 0 4px;border-radius:7px}
+.setup ol{color:var(--text);padding-left:20px;font-size:13px}.setup li{margin:6px 0}
+.filtres{display:flex;gap:8px;flex-wrap:wrap;margin-bottom:8px}
+</style>
+</head>
+<body>
+<div class="topbar"><img src="acco-wordmark.png" alt="ACCO"><span class="sp"></span><small id="maj"></small><button id="rafraichir" title="Rafraîchir" aria-label="Rafraîchir">↻</button><button id="theme" title="Mode jour ou nuit" aria-label="Mode jour ou nuit">◐</button><button id="reglages" title="Réglages" aria-label="Réglages">⚙</button></div>
+<header class="entete"><p class="sur">Espace de travail</p><h1 id="titre">Équipe d'agents</h1><p class="sous" id="sous"></p><span class="stripe" aria-hidden="true"></span></header>
+<main id="vue"></main>
+<nav id="nav"></nav>
+<script>
+"use strict";
+var REPO = "arsnplp/acco-agents";
+var API = "https://api.github.com";
+var AGENTS = [
+ ["ouvrier","Ouvrier","Corrige les sites et exécute les missions"],
+ ["cyber","Cyber","Audite repos, sites et serveur"],
+ ["analyste","Analyste","SEO, local et visibilité dans les IA"],
+ ["sentinelle","Sentinelle","Surveille que tout est en ligne et sain"],
+ ["redacteur","Rédacteur","Écrit les articles de blog"],
+ ["relecteur","Relecteur","Contrôle un article avant publication"],
+ ["veilleur","Veilleur","Suit les règles de Google"],
+ ["maquettiste","Maquettiste","Du brief au lien de pré-prod"],
+ ["mise-en-ligne","Mise en ligne","Contrôles puis bascule sur le domaine"],
+ ["rapporteur","Rapporteur","Récap du jour et récap mensuel client"]
+];
+var mem = {};
+var store = {
+  get: function(k){ try { return localStorage.getItem(k); } catch(e){ return mem[k] || null; } },
+  set: function(k,v){ mem[k]=v; try { localStorage.setItem(k,v); } catch(e){} },
+  del: function(k){ delete mem[k]; try { localStorage.removeItem(k); } catch(e){} }
+};
+var etat = { onglet:"equipe", demo:false, journal:[], tickets:[], fusions:[], recaps:[], clients:[], erreur:null, filtreAgent:"", filtreSite:"" };
+
+function esc(s){ return String(s==null?"":s).replace(/[&<>"']/g,function(c){return {"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c];}); }
+function lienSur(u){ return /^https:\/\/github\.com\//.test(u||"") ? u : null; }
+function jour(d){ var p=function(n){return (n<10?"0":"")+n;}; return d.getFullYear()+"-"+p(d.getMonth()+1)+"-"+p(d.getDate()); }
+function heure(iso){ var d=new Date(iso); if(isNaN(d)) return ""; return d.toLocaleTimeString("fr-FR",{hour:"2-digit",minute:"2-digit"}); }
+function jourLisible(iso){ var d=new Date(iso); if(isNaN(d)) return ""; return d.toLocaleDateString("fr-FR",{weekday:"long",day:"numeric",month:"long"}); }
+
+function gh(chemin, opt){
+  opt = opt || {};
+  var h = { "Accept": opt.brut ? "application/vnd.github.raw+json" : "application/vnd.github+json", "Authorization":"Bearer "+store.get("jeton"), "X-GitHub-Api-Version":"2022-11-28" };
+  var init = { headers:h, method:opt.methode||"GET" };
+  if(opt.corps){ init.body = JSON.stringify(opt.corps); h["Content-Type"]="application/json"; }
+  return fetch(API+chemin, init).then(function(r){
+    if(r.status===404) return null;
+    if(r.status===401) throw new Error("Jeton refusé par GitHub. Vérifie-le dans les réglages.");
+    if(!r.ok) throw new Error("GitHub a répondu "+r.status+" sur "+chemin.split("?")[0]);
+    return opt.brut ? r.text() : r.json();
+  });
+}
+function lireJsonl(txt){
+  var out=[]; (txt||"").split("\n").forEach(function(l){ l=l.trim(); if(!l) return; try{ var o=JSON.parse(l); if(o && o.agent && o.date) out.push(o);}catch(e){} });
+  return out;
+}
+function optionsTicket(corps){
+  var out=[]; (corps||"").split("\n").forEach(function(l){ var m=/^\s*([A-D])\s*:\s*(.+)$/.exec(l); if(m) out.push({lettre:m[1],texte:m[2].trim()}); });
+  return out;
+}
+
+function charger(){
+  etat.erreur=null;
+  if(etat.demo){ donneesExemple(); rendre(); return Promise.resolve(); }
+  var jours=[]; for(var i=0;i<7;i++){ var d=new Date(); d.setDate(d.getDate()-i); jours.push(jour(d)); }
+  var pj = Promise.all(jours.map(function(j){ return gh("/repos/"+REPO+"/contents/journal/"+j.slice(0,7)+"/"+j+".jsonl",{brut:true}).then(lireJsonl); }));
+  var pt = gh("/repos/"+REPO+"/issues?state=open&per_page=50");
+  var pf = gh("/search/issues?q="+encodeURIComponent("is:pr is:open user:arsnplp")+"&per_page=50");
+  var pr = gh("/repos/"+REPO+"/contents/journal/recaps");
+  var pc = gh("/repos/"+REPO+"/contents/journal/clients");
+  return Promise.all([pj,pt,pf,pr,pc]).then(function(r){
+    etat.journal = [].concat.apply([],r[0]).sort(function(a,b){return a.date<b.date?1:-1;});
+    etat.tickets = (r[1]||[]).filter(function(i){return !i.pull_request;});
+    etat.fusions = (r[2] && r[2].items) || [];
+    etat.recaps = (Array.isArray(r[3])?r[3]:[]).filter(function(f){return /\.md$/.test(f.name);}).sort(function(a,b){return a.name<b.name?1:-1;});
+    etat.clients = (Array.isArray(r[4])?r[4]:[]).filter(function(f){return f.type==="dir";});
+    document.getElementById("maj").textContent = "à jour à "+heure(new Date().toISOString());
+  }).catch(function(e){ etat.erreur=e.message; }).then(rendre);
+}
+
+function etatAgent(id){
+  var ev=null; for(var i=0;i<etat.journal.length;i++){ if(etat.journal[i].agent===id){ ev=etat.journal[i]; break; } }
+  if(!ev) return {cls:"",txt:"Au repos, aucune activité sur 7 jours",ev:null};
+  if(ev.etat==="demarre"||ev.etat==="en_cours") return {cls:"travail",txt:"Travaille sur "+ev.site,ev:ev};
+  if(ev.etat==="en_attente") return {cls:"attente",txt:"Attend ta réponse",ev:ev};
+  if(ev.etat==="echec") return {cls:"echec",txt:"Dernière tâche en échec",ev:ev};
+  return {cls:"",txt:"Au repos",ev:ev};
+}
+function ligne(ev){
+  var l=lienSur(ev.lien);
+  return '<div class="row"><time>'+esc(heure(ev.date))+'</time><div class="b"><span class="tag '+esc(ev.etat)+'">'+esc(String(ev.etat).replace("_"," "))+'</span><span class="tag">'+esc(ev.agent)+'</span><span class="tag">'+esc(ev.site)+'</span><div>'+esc(ev.resume)+(l?' <a href="'+esc(l)+'" target="_blank" rel="noopener">ouvrir</a>':'')+'</div></div></div>';
+}
+
+function vueEquipe(){
+  var h='<div class="grid">';
+  AGENTS.forEach(function(a){
+    var s=etatAgent(a[0]);
+    h+='<div class="card" data-agent="'+a[0]+'" style="cursor:pointer"><h3><span class="dot '+s.cls+'"></span>'+esc(a[1])+'</h3><p>'+esc(a[2])+'</p><div class="etat">'+esc(s.txt)+'</div>'+(s.ev?'<p>'+esc(s.ev.resume)+' ('+esc(jourLisible(s.ev.date))+', '+esc(heure(s.ev.date))+')</p>':'')+'</div>';
+  });
+  return h+'</div>';
+}
+function vueTickets(){
+  var h='<h2>Décisions à prendre ('+etat.tickets.length+')</h2>';
+  if(!etat.tickets.length) h+='<div class="vide">Aucun ticket ouvert.</div>';
+  etat.tickets.forEach(function(t){
+    var o=optionsTicket(t.body);
+    h+='<div class="card" style="margin-bottom:10px"><h3>'+esc(t.title)+'</h3><pre>'+esc(t.body)+'</pre><div class="opts">';
+    o.forEach(function(x){ h+='<button class="pri" data-ticket="'+t.number+'" data-lettre="'+x.lettre+'">Répondre '+x.lettre+'</button>'; });
+    h+='<a href="'+esc(lienSur(t.html_url)||"#")+'" target="_blank" rel="noopener"><button type="button">Ouvrir sur GitHub</button></a></div></div>';
+  });
+  h+='<h2>Demandes de fusion à valider ('+etat.fusions.length+')</h2>';
+  if(!etat.fusions.length) h+='<div class="vide">Rien à valider.</div>';
+  etat.fusions.forEach(function(p){
+    var repo=(p.repository_url||"").split("/").pop();
+    h+='<div class="row"><div class="b"><span class="tag">'+esc(repo)+'</span><div><a href="'+esc(lienSur(p.html_url)||"#")+'" target="_blank" rel="noopener">'+esc(p.title)+'</a></div></div></div>';
+  });
+  return h;
+}
+function vueJournal(){
+  var sites={}; etat.journal.forEach(function(e){sites[e.site]=1;});
+  var h='<div class="filtres"><select id="fAgent"><option value="">Tous les agents</option>'+AGENTS.map(function(a){return '<option value="'+a[0]+'"'+(etat.filtreAgent===a[0]?" selected":"")+'>'+esc(a[1])+'</option>';}).join("")+'</select><select id="fSite"><option value="">Tous les sites</option>'+Object.keys(sites).sort().map(function(s){return '<option'+(etat.filtreSite===s?" selected":"")+'>'+esc(s)+'</option>';}).join("")+'</select></div>';
+  var liste=etat.journal.filter(function(e){return (!etat.filtreAgent||e.agent===etat.filtreAgent)&&(!etat.filtreSite||e.site===etat.filtreSite);});
+  if(!liste.length) return h+'<div class="vide">Rien dans le journal sur les 7 derniers jours.</div>';
+  var courant="";
+  liste.forEach(function(e){ var j=String(e.date).slice(0,10); if(j!==courant){ courant=j; h+='<h2>'+esc(jourLisible(e.date))+'</h2>'; } h+=ligne(e); });
+  return h;
+}
+function vueRecaps(){
+  var h='<h2>Récaps du jour</h2>';
+  if(!etat.recaps.length) h+='<div class="vide">Pas encore de récap.</div>';
+  etat.recaps.slice(0,14).forEach(function(f){ h+='<div class="card" style="margin-bottom:10px"><h3>'+esc(f.name.replace(".md",""))+'</h3><div data-recap="'+esc(f.path)+'">'+(f.texte?'<pre>'+esc(f.texte)+'</pre>':'<button data-lire="'+esc(f.path)+'">Lire</button>')+'</div></div>'; });
+  h+='<h2>Récaps mensuels par client</h2>';
+  if(!etat.clients.length) h+='<div class="vide">Pas encore de récap client.</div>';
+  etat.clients.forEach(function(c){ h+='<div class="card" style="margin-bottom:10px"><h3>'+esc(c.name)+'</h3><div data-recap="'+esc(c.path)+'">'+(c.texte?'<pre>'+esc(c.texte)+'</pre>':'<button data-client="'+esc(c.path)+'">Voir le dernier</button>')+'</div></div>'; });
+  return h;
+}
+
+var TITRES={equipe:["Équipe d'agents","Qui travaille sur quoi, en ce moment."],tickets:["À traiter","Tes décisions et les demandes de fusion à valider."],journal:["Journal","Tout ce que les agents ont fait sur 7 jours."],recaps:["Récaps","Le récap du jour et le récap mensuel de chaque client."],reglages:["Réglages","Connexion au repo des agents."]};
+function appliquerTheme(){ var t=store.get("theme"); if(t==="dark") document.documentElement.setAttribute("data-theme","dark"); else document.documentElement.removeAttribute("data-theme"); }
+function rendre(){
+  var v=document.getElementById("vue");
+  var cle=(!etat.demo && !store.get("jeton"))?"reglages":etat.onglet;
+  document.getElementById("titre").textContent=TITRES[cle][0]; document.getElementById("sous").textContent=TITRES[cle][1];
+  if(!etat.demo && !store.get("jeton")){ document.getElementById("nav").innerHTML=""; v.innerHTML=vueReglages(); return; }
+  var onglets=[["equipe","Équipe"],["tickets","À traiter"],["journal","Journal"],["recaps","Récaps"]];
+  var n=etat.tickets.length+etat.fusions.length;
+  document.getElementById("nav").innerHTML=onglets.map(function(o){return '<button data-onglet="'+o[0]+'" class="'+(etat.onglet===o[0]?"on":"")+'">'+o[1]+(o[0]==="tickets"&&n?'<span class="n">'+n+'</span>':'')+'</button>';}).join("");
+  var h="";
+  if(etat.demo) h+='<div class="banner">Données d\'exemple, inventées pour montrer l\'écran. Rien ici n\'est réel.</div>';
+  if(etat.erreur) h+='<div class="banner">'+esc(etat.erreur)+'</div>';
+  h+= etat.onglet==="equipe"?vueEquipe(): etat.onglet==="tickets"?vueTickets(): etat.onglet==="journal"?vueJournal(): etat.onglet==="reglages"?vueReglages(): vueRecaps();
+  v.innerHTML=h;
+}
+function vueReglages(){
+  return '<div class="setup"><h2>Connexion à GitHub</h2><p>Cette page lit le repo privé <b>'+esc(REPO)+'</b> avec un jeton que tu crées toi-même. Il reste dans ce navigateur, sur cet appareil.</p><ol><li>GitHub, Settings, Developer settings, Fine-grained tokens, Generate new token.</li><li>Repository access : All repositories (pour voir les demandes de fusion de tous les sites).</li><li>Permissions : Contents en lecture, Pull requests en lecture, Issues en lecture et écriture.</li><li>Colle le jeton ci-dessous.</li></ol><input id="jeton" type="password" autocomplete="off" placeholder="Jeton GitHub"><div class="opts"><button class="pri" id="enregistrer">Enregistrer</button><button id="demo">Voir avec des données d\'exemple</button>'+(store.get("jeton")?'<button id="oublier">Oublier le jeton</button>':'')+'</div></div>';
+}
+
+document.addEventListener("click",function(e){
+  var t=e.target.closest("button,[data-agent]"); if(!t) return;
+  if(t.dataset.onglet){ etat.onglet=t.dataset.onglet; rendre(); }
+  else if(t.dataset.agent){ etat.filtreAgent=t.dataset.agent; etat.filtreSite=""; etat.onglet="journal"; rendre(); }
+  else if(t.id==="rafraichir"){ charger(); }
+  else if(t.id==="theme"){ store.set("theme",store.get("theme")==="dark"?"light":"dark"); appliquerTheme(); }
+  else if(t.id==="reglages"){ etat.onglet="reglages"; rendre(); }
+  else if(t.id==="enregistrer"){ var j=document.getElementById("jeton").value.trim(); if(j){ store.set("jeton",j); etat.demo=false; etat.onglet="equipe"; charger(); } }
+  else if(t.id==="demo"){ etat.demo=true; etat.onglet="equipe"; charger(); }
+  else if(t.id==="oublier"){ store.del("jeton"); etat.demo=false; rendre(); }
+  else if(t.dataset.ticket){ repondre(t.dataset.ticket,t.dataset.lettre,t); }
+  else if(t.dataset.lire){ lire(t.dataset.lire,etat.recaps); }
+  else if(t.dataset.client){ lireClient(t.dataset.client); }
+});
+document.addEventListener("change",function(e){
+  if(e.target.id==="fAgent"){ etat.filtreAgent=e.target.value; rendre(); }
+  if(e.target.id==="fSite"){ etat.filtreSite=e.target.value; rendre(); }
+});
+function repondre(num,lettre,bouton){
+  if(etat.demo){ etat.erreur="Mode exemple : la réponse "+lettre+" n'a pas été envoyée."; rendre(); return; }
+  if(bouton.dataset.sur!=="1"){ bouton.dataset.sur="1"; bouton.textContent="Confirmer "+lettre+" ?"; return; }
+  bouton.disabled=true;
+  gh("/repos/"+REPO+"/issues/"+num+"/comments",{methode:"POST",corps:{body:lettre}}).then(function(){ etat.erreur="Réponse "+lettre+" envoyée sur le ticket "+num+"."; return charger(); }).catch(function(err){ etat.erreur=err.message; rendre(); });
+}
+function lire(chemin,liste){
+  if(etat.demo) return;
+  gh("/repos/"+REPO+"/contents/"+chemin.split("/").map(encodeURIComponent).join("/"),{brut:true}).then(function(txt){ liste.forEach(function(f){ if(f.path===chemin) f.texte=txt||"(vide)"; }); rendre(); }).catch(function(err){ etat.erreur=err.message; rendre(); });
+}
+function lireClient(dossier){
+  if(etat.demo) return;
+  gh("/repos/"+REPO+"/contents/"+dossier.split("/").map(encodeURIComponent).join("/")).then(function(fs){
+    var md=(Array.isArray(fs)?fs:[]).filter(function(f){return /\.md$/.test(f.name);}).sort(function(a,b){return a.name<b.name?1:-1;})[0];
+    if(!md){ etat.clients.forEach(function(c){ if(c.path===dossier) c.texte="(aucun récap)"; }); rendre(); return; }
+    return gh("/repos/"+REPO+"/contents/"+md.path.split("/").map(encodeURIComponent).join("/"),{brut:true}).then(function(txt){ etat.clients.forEach(function(c){ if(c.path===dossier) c.texte=md.name.replace(".md","")+"\n\n"+txt; }); rendre(); });
+  }).catch(function(err){ etat.erreur=err.message; rendre(); });
+}
+
+function donneesExemple(){
+  var n=new Date(); function il(min){ return new Date(n.getTime()-min*60000).toISOString(); }
+  etat.journal=[
+   {date:il(4),agent:"ouvrier",site:"site-exemple-a",mission:"001",etat:"demarre",resume:"Ajout de rel=nofollow sur le lien de pied de page",lien:null},
+   {date:il(35),agent:"sentinelle",site:"tous",mission:null,etat:"termine",resume:"Relevé hebdomadaire : 22 sites sains, 2 points à voir",lien:null,duree_s:410},
+   {date:il(36),agent:"sentinelle",site:"site-exemple-b",mission:null,etat:"en_attente",resume:"Deux adresses différentes pour ce site, laquelle garder ?",lien:"https://github.com/exemple/exemple/issues/1"},
+   {date:il(190),agent:"redacteur",site:"site-exemple-c",mission:null,etat:"termine",resume:"Article du mois rédigé, transmis au Relecteur",lien:null,duree_s:620},
+   {date:il(205),agent:"relecteur",site:"site-exemple-c",mission:null,etat:"echec",resume:"Article refusé : un chiffre sans source",lien:null,duree_s:95},
+   {date:il(1500),agent:"rapporteur",site:"aucun",mission:null,etat:"termine",resume:"Récap du jour écrit",lien:null,duree_s:40}
+  ];
+  etat.tickets=[{number:1,title:"[décision] Site exemple B : quelle adresse garder ?",html_url:"https://github.com/exemple/exemple/issues/1",body:"Site : Site exemple B\nQuestion : quelle est l'adresse officielle du site ?\nConstat : le registre et le code du site ne disent pas la même chose\nA : exemple-b.fr. L'Ouvrier corrige les 13 pages.\nB : www.exemple-b.fr. Le code ne change pas, le registre est corrigé.\nEn attendant : aucun agent ne touche aux adresses de ce site\nRépondre : A ou B en commentaire"}];
+  etat.fusions=[{title:"[mission 001] nofollow sur le lien de pied de page",html_url:"https://github.com/exemple/exemple/pull/2",repository_url:"https://api.github.com/repos/exemple/site-exemple-a"}];
+  etat.recaps=[{name:jour(n)+".md",path:"x",texte:"Récap du jour (exemple)\n\nFait\n- Site exemple C : article du mois rédigé (Rédacteur)\n- Tous les sites : relevé hebdomadaire (Sentinelle)\n\nEn attente de toi\n- Site exemple B : quelle adresse garder ?\n\nEn échec\n- Site exemple C : article refusé, un chiffre sans source (Relecteur)"}];
+  etat.clients=[{name:"site-exemple-c",path:"y",texte:"2026-12 (exemple)\n\nBonjour,\n\nVoici ce que nous avons fait sur votre site ce mois-ci.\n\nCe que nous avons fait\n- Un nouvel article publié sur le blog\n- Trois liens cassés réparés"}];
+  document.getElementById("maj").textContent="exemple";
+}
+
+if(typeof module!=="undefined"){ module.exports={lireJsonl:lireJsonl,optionsTicket:optionsTicket,esc:esc,lienSur:lienSur}; }
+else { appliquerTheme(); if(store.get("jeton")) charger(); else rendre(); setInterval(function(){ if(!etat.demo && store.get("jeton") && document.visibilityState==="visible" && etat.onglet!=="reglages") charger(); },60000); }
+</script>
+</body>
+</html>
