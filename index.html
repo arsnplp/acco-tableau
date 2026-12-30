@@ -135,6 +135,11 @@ body.chat-ouvert .banner{margin:12px 16px 0}
 .tligne b{display:grid;place-items:center;flex:none;width:26px;height:26px;border-radius:99px;background:var(--title);color:var(--bg);font-size:12px;font-weight:900}
 .tligne span{flex:1;min-width:0;overflow-wrap:anywhere;font-weight:700;color:var(--title);line-height:1.45}
 .tligne button{height:34px;padding:0 14px;font-size:12px;flex:none}
+.banner.ok{background:var(--p-green-bg);color:var(--p-green)}
+.tcorr.rep{background:var(--p-green-bg);color:var(--p-green)}
+.tcorr.rep small{color:var(--p-green)}
+.tligne small{flex:none;width:74px;font-size:10px;font-weight:800;text-transform:uppercase;letter-spacing:.1em;color:var(--muted)}
+.row.hist[data-pr]:hover .b div{text-decoration:underline}
 .tattente,.trep{margin:10px 0 0;font-size:11px;color:var(--muted)}
 .trep{color:var(--p-green);font-weight:700}
 .tfil{margin-top:14px;padding-top:14px;border-top:1px solid var(--border)}
@@ -200,7 +205,7 @@ var store = {
   set: function(k,v){ mem[k]=v; try { localStorage.setItem(k,v); } catch(e){} },
   del: function(k){ delete mem[k]; try { localStorage.removeItem(k); } catch(e){} }
 };
-var etat = { agent:"chef", onglet:"equipe", demo:false, journal:[], sites:[], gsc:null, journalLong:[], site:"", filtreStatut:"actif", sousTickets:"attente", tickets:[], historique:[], demandes:[], fusions:[], recaps:[], clients:[], erreur:null, filtreAgent:"", filtreSite:"" };
+var etat = { agent:"chef", onglet:"equipe", demo:false, journal:[], sites:[], gsc:null, journalLong:[], site:"", filtreStatut:"actif", sousTickets:"attente", prs:{}, rouvert:{}, info:null, tickets:[], historique:[], demandes:[], fusions:[], recaps:[], clients:[], erreur:null, filtreAgent:"", filtreSite:"" };
 
 function saisieEnCours(){ var a=document.activeElement; if(a && (a.tagName==="TEXTAREA"||a.tagName==="INPUT") && a.value) return true; var m=document.getElementById("msg"); return !!(m && m.value); }
 function esc(s){ return String(s==null?"":s).replace(/[&<>"']/g,function(c){return {"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c];}); }
@@ -306,7 +311,8 @@ function envoyerDemande(){
 function repondreDemande(num){
   var c=document.querySelector('input[data-rep="'+num+'"]'); var t=c?(c.value||"").trim():""; if(!t) return;
   if(etat.demo){ etat.erreur="Mode exemple : la réponse n'a pas été envoyée."; rendre(); return; }
-  gh("/repos/"+REPO+"/issues/"+num+"/comments",{methode:"POST",corps:{body:t}}).then(function(){ return charger(); }).catch(function(e){ etat.erreur=e.message; rendre(); });
+  var carte=c.closest("article"); if(carte) carte.querySelectorAll("button,input").forEach(function(b){ b.disabled=true; });
+  gh("/repos/"+REPO+"/issues/"+num+"/comments",{methode:"POST",corps:{body:t}}).then(function(){ etat.rouvert[num]=false; var estTicket=etat.tickets.some(function(x){return String(x.number)===String(num);}); if(estTicket) etat.info="Réponse envoyée. Le ticket est passé dans « En cours »."; return charger(); }).catch(function(e){ etat.erreur=e.message; rendre(); });
 }
 function etatAgent(id){
   var ev=null; for(var i=0;i<etat.journal.length;i++){ if(etat.journal[i].agent===id){ ev=etat.journal[i]; break; } }
@@ -348,11 +354,12 @@ function lireTicket(t){
 function reponseDe(t){ var f=t.fil||[]; for(var k=f.length-1;k>=0;k--){ if(!/^\[agent:/i.test(f[k].body||"")) return f[k].body; } return null; }
 function attendMoi(t){ var f=t.fil||[]; return !f.length || /^\[agent:/i.test(f[f.length-1].body||""); }
 function filTicket(t){
-  var h=""; (t.fil||[]).forEach(function(c){ var m=/^\[agent:([a-z-]+)\][ \t]*\n?/i.exec(c.body||""); var x=m?nomAgent(m[1].toLowerCase()):null; h+= m ? msgAgent(x?x[1]:m[1],c.created_at,(c.body||"").slice(m[0].length)) : msgMoi(c.body); });
+  var h="", f=(t.fil||[]), dernierMoi=-1; f.forEach(function(c,k){ if(!/^\[agent:/i.test(c.body||"")) dernierMoi=k; });
+  f.forEach(function(c,k){ if(t.state==="open" && !/^\[agent:/i.test(c.body||"") && k<=dernierMoi && !f.slice(k+1).some(function(x){return /^\[agent:/i.test(x.body||"");})) return; var m=/^\[agent:([a-z-]+)\][ \t]*\n?/i.exec(c.body||""); var x=m?nomAgent(m[1].toLowerCase()):null; h+= m ? msgAgent(x?x[1]:m[1],c.created_at,(c.body||"").slice(m[0].length)) : msgMoi(c.body); });
   return h?'<div class="tfil">'+h+'</div>':"";
 }
 function carteTicket(t,clos){
-  var o=lireTicket(t), ag=nomAgent(o.agent), rep=reponseDe(t), aMoi=!clos&&attendMoi(t);
+  var o=lireTicket(t), ag=nomAgent(o.agent), rep=reponseDe(t), enCours=!clos&&!attendMoi(t), aMoi=!clos&&(attendMoi(t)||!!etat.rouvert[t.number]);
   var h='<article class="ticket'+(aMoi?" a-moi":"")+'"><div class="tpills"><span class="tag '+(o.type==="decision"?"en_cours":"en_attente")+'">'+(o.type==="decision"?"Décision":"Proposition")+'</span>'+(o.site?'<span class="tag">'+esc(o.site)+'</span>':'')+(ag?'<span class="tag">'+esc(ag[1])+'</span>':'')+(o.gravite?'<span class="tag '+(/critique/i.test(o.gravite)?"echec":"")+'">'+esc(o.gravite)+'</span>':'')+(clos?'<span class="tag termine">traité le '+esc(new Date(t.closed_at).toLocaleDateString("fr-FR"))+'</span>':'')+'</div>';
   h+='<h3>'+esc(o.titre)+'</h3>';
   if(o.constat) h+='<p class="tconstat">'+esc(o.constat)+'</p>';
@@ -361,25 +368,56 @@ function carteTicket(t,clos){
   if(o.attente && !clos) h+='<p class="tattente">En attendant : '+esc(o.attente)+'</p>';
   h+=filTicket(t);
   if(clos) return h+'</article>';
-  if(!aMoi && rep) h+='<p class="trep">Tu as répondu. L\'agent n\'a pas encore repris.</p>';
+  if(enCours && rep && !etat.rouvert[t.number]) h+='<div class="tcorr rep"><small>Ta réponse, en cours de traitement</small>'+esc(rep)+'</div>';
   h+='<div class="tactions">';
   if(aMoi && !o.options.length) h+='<button class="pri" data-ticket="'+t.number+'" data-lettre="Accepté">Accepter</button><button data-ticket="'+t.number+'" data-lettre="Refusé">Refuser</button>';
-  h+='<input data-rep="'+t.number+'" placeholder="Ou réponds-lui ici"><button data-repondre="'+t.number+'">Envoyer</button></div></article>';
+  if(enCours && !etat.rouvert[t.number]) h+='<button data-rouvrir="'+t.number+'">Changer ma réponse</button>';
+  h+='<input data-rep="'+t.number+'" placeholder="'+(enCours?"Ajouter une précision":"Ou réponds-lui ici")+'"><button data-repondre="'+t.number+'">Envoyer</button></div></article>';
+  return h;
+}
+function infosPr(p){ var m=/github\.com\/([^\/]+)\/([^\/]+)\/pull\/(\d+)/.exec(p.html_url||""); return m?{o:m[1],r:m[2],n:m[3]}:null; }
+function cartePr(p){
+  var k=infosPr(p), d=etat.prs[p.html_url], repo=k?k.r:"";
+  if(!d) return '<div class="row hist" data-pr="'+esc(p.html_url)+'"><div class="b"><span class="tag">'+esc(repo)+'</span><div>'+esc(p.title)+'</div></div><button data-pr="'+esc(p.html_url)+'">Voir</button></div>';
+  var h='<article class="ticket a-moi"><div class="tpills"><span class="tag en_cours">Demande de fusion</span><span class="tag">'+esc(repo)+'</span>'+(d.changed_files!==undefined?'<span class="tag">'+d.changed_files+' fichier'+(d.changed_files>1?"s":"")+'</span>':'')+'</div><h3>'+esc(p.title)+'</h3>';
+  var lignes=[], reste=[]; String(d.body||"").split("\n").forEach(function(l){ var c=/^\s*(Site|Fait|Vérifié|En ligne|Annuler)\s*:\s*(.+)$/.exec(l); if(c) lignes.push(c); else if(l.trim()) reste.push(l); });
+  if(lignes.length){ h+='<div class="tchoix">'; lignes.forEach(function(c){ h+='<div class="tligne"><small>'+esc(c[1])+'</small><span>'+esc(c[2])+'</span></div>'; }); h+='</div>'; }
+  if(reste.length) h+='<p class="tconstat" style="white-space:pre-wrap">'+esc(reste.join("\n").replace(/\*\*/g,""))+'</p>';
+  h+='<div class="tactions"><button class="pri" data-fusion="'+esc(p.html_url)+'">Valider et fusionner</button><a href="'+esc(lienSur(p.html_url)||"#")+'" target="_blank" rel="noopener"><button type="button">Voir le détail sur GitHub</button></a><button data-prfermer="'+esc(p.html_url)+'">Replier</button></div></article>';
   return h;
 }
 function vueTickets(){
-  var sw='<div class="switch"><button data-sous="attente" class="'+(etat.sousTickets==="attente"?"on":"")+'">En attente ('+etat.tickets.length+')</button><button data-sous="traites" class="'+(etat.sousTickets==="traites"?"on":"")+'">Traités ('+etat.historique.length+')</button></div>';
-  if(etat.sousTickets==="traites") return sw+vueHistorique();
-  var h=sw+'<h2>Tickets ('+etat.tickets.length+')</h2>';
-  if(!etat.tickets.length) h+='<div class="vide">Aucun ticket en attente.</div>';
-  etat.tickets.forEach(function(t){ h+=carteTicket(t,false); });
+  var att=etat.tickets.filter(attendMoi), cours=etat.tickets.filter(function(t){return !attendMoi(t);}), v=etat.sousTickets;
+  var sw='<div class="switch">'+[["attente","En attente",att.length+etat.fusions.length],["cours","En cours",cours.length],["traites","Traités",etat.historique.length]].map(function(o){ return '<button data-sous="'+o[0]+'" class="'+(v===o[0]?"on":"")+'">'+o[1]+' ('+o[2]+')</button>'; }).join("")+'</div>';
+  if(v==="traites") return sw+vueHistorique();
+  if(v==="cours"){
+    var c=sw+'<h2>En cours de traitement ('+cours.length+')</h2>';
+    if(!cours.length) c+='<div class="vide">Rien en cours. Un ticket arrive ici dès que tu y as répondu, et y reste jusqu\'à ce que l\'agent ait terminé.</div>';
+    cours.forEach(function(t){ c+=carteTicket(t,false); });
+    return c;
+  }
+  var h=sw+'<h2>Tickets ('+att.length+')</h2>';
+  if(!att.length) h+='<div class="vide">Aucun ticket en attente.</div>';
+  att.forEach(function(t){ h+=carteTicket(t,false); });
   h+='<h2>Demandes de fusion à valider ('+etat.fusions.length+')</h2>';
   if(!etat.fusions.length) h+='<div class="vide">Rien à valider.</div>';
-  etat.fusions.forEach(function(p){
-    var repo=(p.repository_url||"").split("/").pop();
-    h+='<div class="row"><div class="b"><span class="tag">'+esc(repo)+'</span><div><a href="'+esc(lienSur(p.html_url)||"#")+'" target="_blank" rel="noopener">'+esc(p.title)+'</a></div></div></div>';
-  });
+  etat.fusions.forEach(function(p){ h+=cartePr(p); });
   return h;
+}
+function voirPr(url){
+  var p=null; etat.fusions.forEach(function(x){ if(x.html_url===url) p=x; }); var k=p&&infosPr(p); if(!k) return;
+  if(etat.demo){ etat.prs[url]={body:"Site : exemple.fr\nFait : ajout de rel=nofollow sur le lien de pied de page, 1 page\nVérifié : audit avant et après, 0 point bloquant\nEn ligne : automatique après fusion\nAnnuler : annuler la fusion de cette demande",changed_files:1}; rendre(); return; }
+  gh("/repos/"+k.o+"/"+k.r+"/pulls/"+k.n).then(function(d){ etat.prs[url]=d||{body:"Détail illisible avec ce jeton."}; rendre(); }).catch(function(e){ etat.erreur=e.message; rendre(); });
+}
+function fusionner(url,bouton){
+  var p=null; etat.fusions.forEach(function(x){ if(x.html_url===url) p=x; }); var k=p&&infosPr(p); if(!k) return;
+  if(etat.demo){ etat.erreur="Mode exemple : rien n'a été fusionné."; rendre(); return; }
+  if(bouton.dataset.sur!=="1"){ bouton.dataset.sur="1"; bouton.textContent="Confirmer la fusion ?"; return; }
+  bouton.disabled=true; bouton.textContent="Fusion en cours…";
+  gh("/repos/"+k.o+"/"+k.r+"/pulls/"+k.n+"/merge",{methode:"PUT",corps:{merge_method:"merge"}}).then(function(r){
+    if(r===null) throw new Error("Ton jeton ne permet pas de fusionner sur "+k.r+". Utilise « Voir le détail sur GitHub » pour valider là-bas.");
+    delete etat.prs[url]; etat.info="Demande fusionnée : "+p.title; return charger();
+  }).catch(function(e){ etat.erreur=/403|405|409/.test(e.message)?"GitHub a refusé la fusion sur "+k.r+" : ton jeton n'a pas ce droit, ou la demande n'est pas fusionnable. Utilise « Voir le détail sur GitHub ».":e.message; rendre(); });
 }
 function vueHistorique(){
   var h='<h2>Tickets traités ('+etat.historique.length+')</h2>';
@@ -517,6 +555,7 @@ function rendre(){
   var h="";
   if(etat.demo) h+='<div class="banner">Données d\'exemple, inventées pour montrer l\'écran. Rien ici n\'est réel.</div>';
   if(etat.erreur) h+='<div class="banner">'+esc(etat.erreur)+'</div>';
+  if(etat.info && !etat.erreur) h+='<div class="banner ok">'+esc(etat.info)+'</div>';
   if(etat.avis && !etat.erreur && !etat.demo) h+='<div class="banner">'+esc(etat.avis)+'</div>';
   h+= etat.onglet==="equipe"?vueEquipe(): etat.onglet==="tickets"?vueTickets(): etat.onglet==="sites"?vueSites(): etat.onglet==="site"?vueSite(): etat.onglet==="agent"?vueAgent(): etat.onglet==="journal"?vueJournal(): etat.onglet==="reglages"?vueReglages(): vueRecaps();
   v.innerHTML=h;
@@ -527,7 +566,8 @@ function vueReglages(){
 }
 
 document.addEventListener("click",function(e){
-  var t=e.target.closest("button,[data-agent],[data-site]"); if(!t) return;
+  var t=e.target.closest("button,[data-agent],[data-site],[data-pr]"); if(!t) return;
+  if(!t.dataset.ticket && !t.dataset.fusion) etat.info=null;
   if(t.dataset.onglet){ etat.onglet=t.dataset.onglet; rendre(); }
   else if(t.dataset.agent){ etat.agent=t.dataset.agent; etat.nouveau=false; etat.onglet="agent"; rendre(); }
   else if(t.dataset.nouveau){ etat.nouveau=true; rendre(); var z=document.getElementById("msg"); if(z) z.focus(); }
@@ -540,6 +580,10 @@ document.addEventListener("click",function(e){
   else if(t.id==="oublier"){ store.del("jeton"); etat.demo=false; rendre(); }
   else if(t.id==="envoyer"){ envoyerDemande(); }
   else if(t.dataset.repondre){ repondreDemande(t.dataset.repondre); }
+  else if(t.dataset.pr){ voirPr(t.dataset.pr); }
+  else if(t.dataset.prfermer){ delete etat.prs[t.dataset.prfermer]; rendre(); }
+  else if(t.dataset.fusion){ fusionner(t.dataset.fusion,t); }
+  else if(t.dataset.rouvrir){ etat.rouvert[t.dataset.rouvrir]=true; rendre(); }
   else if(t.dataset.voir){ voirTicket(t.dataset.voir); }
   else if(t.dataset.voirh){ etat.sousTickets="traites"; etat.onglet="tickets"; voirTicket(t.dataset.voirh); window.scrollTo(0,0); }
   else if(t.dataset.sous){ etat.sousTickets=t.dataset.sous; rendre(); }
@@ -563,8 +607,8 @@ function voirTicket(num){
 function repondre(num,lettre,bouton){
   if(etat.demo){ etat.erreur="Mode exemple : la réponse "+lettre+" n'a pas été envoyée."; rendre(); return; }
   if(bouton.dataset.sur!=="1"){ bouton.dataset.sur="1"; bouton.textContent="Confirmer : "+lettre+" ?"; return; }
-  bouton.disabled=true;
-  gh("/repos/"+REPO+"/issues/"+num+"/comments",{methode:"POST",corps:{body:lettre}}).then(function(){ return charger(); }).catch(function(err){ etat.erreur=err.message; rendre(); });
+  var carte=bouton.closest("article"); if(carte) carte.querySelectorAll("button,input").forEach(function(b){ b.disabled=true; }); bouton.textContent="Envoi…";
+  gh("/repos/"+REPO+"/issues/"+num+"/comments",{methode:"POST",corps:{body:lettre}}).then(function(){ etat.rouvert[num]=false; etat.info="Réponse « "+lettre+" » envoyée. Le ticket est passé dans « En cours »."; return charger(); }).catch(function(err){ etat.erreur=err.message; rendre(); });
 }
 function lire(chemin,liste){
   if(etat.demo) return;
@@ -592,7 +636,7 @@ function donneesExemple(){
   etat.sites=[{id:"site-exemple-a",nom:"Site exemple A",repo:"exemple/site-exemple-a",domaine:"exemple-a.fr",hebergement:"vps",deploiement:"auto",agent_peut_deployer:"oui",blog:"non",offre:"a_confirmer",commercial:"Prénom",statut:"actif",notes:null},{id:"site-exemple-c",nom:"Site exemple C",repo:"exemple/site-exemple-c",domaine:"exemple-c.fr",hebergement:"a_confirmer",deploiement:"a_confirmer",agent_peut_deployer:"a_confirmer",blog:"oui",offre:"a_confirmer",commercial:"Prénom",statut:"actif",notes:"Note d'exemple sur ce site."},{id:"site-exemple-e",nom:"Site exemple E",repo:"a_confirmer",domaine:"a_confirmer",statut:"preprod",commercial:"Prénom"}];
   etat.gsc={releve_le:"2026-12-30",periode:{jours:28},sites:{"exemple-a.fr":{id:"site-exemple-a",propriete:"exemple-a.fr",etat:"ok",periode:{clics:120,impressions:2600,ctr:0.046,position:8.6,clics_mobile:89},precedente:{clics:95,impressions:2100,position:9.4},requetes:[{requete:"exemple de recherche",clics:21,impressions:80,position:4.2},{requete:"autre recherche d'exemple",clics:5,impressions:156,position:9.7}]},"exemple-c.fr":{id:"site-exemple-c",propriete:"exemple-c.fr",etat:"non_verifiee"}}};
   etat.historique=[{number:8,state:"closed",closed_at:il(4000),comments:0,title:"[proposition] Site exemple D : lien cassé",body:"Agent : sentinelle\nSite : Site exemple D\nProblème : le lien vers la page contact est cassé\nPreuve : pied de page, toutes les pages\nCorrection proposée : corriger l'adresse du lien sur les 6 pages",fil:[{user:{login:"arsnplp"},created_at:il(4100),body:"Accepté"},{user:{login:"arsnplp"},created_at:il(4010),body:"[agent:ouvrier]\nFait : lien corrigé sur 6 pages, demande de fusion validée."}]}];
-  etat.tickets=[{number:9,state:"open",comments:0,title:"[proposition] Site exemple A : images sans texte alternatif",html_url:"https://github.com/exemple/exemple/issues/9",body:"Agent : sentinelle\nSite : Site exemple A\nProblème : 12 images n'ont pas de texte alternatif\nPreuve : page d'accueil et page services\nGravité : important\nCorrection proposée : ajouter un texte alternatif descriptif sur les 12 images, sans toucher au reste\nRisque de la correction : aucun"},{number:1,title:"[décision] Site exemple B : quelle adresse garder ?",html_url:"https://github.com/exemple/exemple/issues/1",body:"Agent : sentinelle\nSite : Site exemple B\nQuestion : quelle est l'adresse officielle du site ?\nConstat : le registre et le code du site ne disent pas la même chose\nA : exemple-b.fr. L'Ouvrier corrige les 13 pages.\nB : www.exemple-b.fr. Le code ne change pas, le registre est corrigé.\nEn attendant : aucun agent ne touche aux adresses de ce site\nRépondre : A ou B en commentaire"}];
+  etat.tickets=[{number:9,state:"open",comments:0,title:"[proposition] Site exemple A : images sans texte alternatif",html_url:"https://github.com/exemple/exemple/issues/9",body:"Agent : sentinelle\nSite : Site exemple A\nProblème : 12 images n'ont pas de texte alternatif\nPreuve : page d'accueil et page services\nGravité : important\nCorrection proposée : ajouter un texte alternatif descriptif sur les 12 images, sans toucher au reste\nRisque de la correction : aucun"},{number:1,state:"open",comments:2,fil:[{user:{login:"arsnplp"},created_at:"2026-12-30T10:00:00Z",body:"B"},{user:{login:"arsnplp"},created_at:"2026-12-30T10:01:00Z",body:"A"}],title:"[décision] Site exemple B : quelle adresse garder ?",html_url:"https://github.com/exemple/exemple/issues/1",body:"Agent : sentinelle\nSite : Site exemple B\nQuestion : quelle est l'adresse officielle du site ?\nConstat : le registre et le code du site ne disent pas la même chose\nA : exemple-b.fr. L'Ouvrier corrige les 13 pages.\nB : www.exemple-b.fr. Le code ne change pas, le registre est corrigé.\nEn attendant : aucun agent ne touche aux adresses de ce site\nRépondre : A ou B en commentaire"}];
   etat.demandes=[{number:2,state:"open",title:"[demande:sentinelle] exemple",body:"Vérifie que tous les sites ont bien leurs mentions légales",created_at:il(50),comments:1,fil:[{user:{login:"arsnplp"},created_at:il(48),body:"[agent:sentinelle]\nCompris : contrôler la page de mentions légales sur tous les sites actifs\nSuite : je te donne la liste des sites où il manque quelque chose"}]}];
   etat.fusions=[{title:"[mission 001] nofollow sur le lien de pied de page",html_url:"https://github.com/exemple/exemple/pull/2",repository_url:"https://api.github.com/repos/exemple/site-exemple-a"}];
   etat.recaps=[{name:jour(n)+".md",path:"x",texte:"Récap du jour (exemple)\n\nFait\n- Site exemple C : article du mois rédigé (Rédacteur)\n- Tous les sites : relevé hebdomadaire (Sentinelle)\n\nEn attente de toi\n- Site exemple B : quelle adresse garder ?\n\nEn échec\n- Site exemple C : article refusé, un chiffre sans source (Relecteur)"}];
