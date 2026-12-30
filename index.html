@@ -262,6 +262,8 @@ function charger(){
     var anciennes = {}; etat.demandes.forEach(function(d){ anciennes[d.number]=d; });
     etat.demandes = tous.filter(estDemande).slice(0,12).map(function(d){ var a=anciennes[d.number]; if(a && a.updated_at===d.updated_at) d.fil=a.fil; return d; });
     var vus={}; etat.fusions = ((r[5]||[]).map(function(p){ return {title:p.title,html_url:p.html_url,repository_url:"/"+REPO.split("/")[1]}; })).concat((r[2] && r[2].items) || []).filter(function(p){ if(vus[p.html_url]) return false; vus[p.html_url]=1; return true; });
+    var suivis={}; suivis[REPO.toLowerCase()]=1; etat.sites.forEach(function(x){ if(!inconnu(x.repo)) suivis[String(x.repo).toLowerCase()]=1; });
+    etat.fusions = etat.fusions.filter(function(p){ var k=infosPr(p); return k && suivis[(k.o+"/"+k.r).toLowerCase()]; });
     etat.recaps = (Array.isArray(r[3])?r[3]:[]).filter(function(f){return /\.md$/.test(f.name);}).sort(function(a,b){return a.name<b.name?1:-1;});
     etat.clients = (Array.isArray(r[4])?r[4]:[]).filter(function(f){return f.type==="dir";});
     document.getElementById("maj").textContent = "à jour à "+heure(new Date().toISOString());
