@@ -232,6 +232,8 @@ function charger(){
   var ph = gh("/repos/"+REPO+"/issues?state=closed&sort=updated&per_page=100").catch(function(){return [];});
   return Promise.all([pj,pt,pf,pr,pc,pp,ph,pg]).then(function(r){
     etat.sites = lireRegistre(r[7]).sort(function(a,b){return String(a.nom).localeCompare(String(b.nom),"fr");});
+    if(r[1]===null) throw new Error("Ton jeton n'a pas accès au repo "+REPO+". Sur GitHub, ouvre le jeton, choisis ce repo dans « Repository access », et donne les permissions Contents (lecture), Pull requests (lecture) et Issues (lecture et écriture).");
+    if(!r[7]) etat.avis="Le registre des sites n'a pas pu être lu : il manque la permission Contents (lecture) sur le jeton."; else etat.avis=null;
     etat.journal = [].concat.apply([],r[0]).sort(function(a,b){return a.date<b.date?1:-1;});
     var tous = (r[1]||[]).filter(function(i){return !i.pull_request;});
     etat.tickets = tous.filter(function(i){return i.state==="open" && !estDemande(i);});
@@ -466,6 +468,7 @@ function rendre(){
   var h="";
   if(etat.demo) h+='<div class="banner">Données d\'exemple, inventées pour montrer l\'écran. Rien ici n\'est réel.</div>';
   if(etat.erreur) h+='<div class="banner">'+esc(etat.erreur)+'</div>';
+  if(etat.avis && !etat.erreur && !etat.demo) h+='<div class="banner">'+esc(etat.avis)+'</div>';
   h+= etat.onglet==="equipe"?vueEquipe(): etat.onglet==="tickets"?vueTickets(): etat.onglet==="sites"?vueSites(): etat.onglet==="site"?vueSite(): etat.onglet==="agent"?vueAgent(): etat.onglet==="journal"?vueJournal(): etat.onglet==="reglages"?vueReglages(): vueRecaps();
   v.innerHTML=h;
   if(enChat){ window.scrollTo(0,document.body.scrollHeight); }
