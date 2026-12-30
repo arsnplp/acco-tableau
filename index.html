@@ -143,6 +143,18 @@ body.chat-ouvert .banner{margin:12px 16px 0}
 .tactions input{flex:1;min-width:170px}
 .row.hist{align-items:center;cursor:pointer}
 .row.hist button{height:32px;padding:0 13px;font-size:12px}
+.tag.gsc{display:inline-flex;align-items:center;gap:6px}
+.tag.gsc i{width:7px;height:7px;border-radius:99px;background:currentColor}
+.tag.gsc.off{color:var(--muted)}
+.stats{display:grid;grid-template-columns:repeat(auto-fit,minmax(130px,1fr));gap:10px;margin-top:14px}
+.stats>div{border:1px solid var(--border);border-radius:var(--radius-sm);padding:12px 13px}
+.stats small{display:block;font-size:10px;font-weight:800;text-transform:uppercase;letter-spacing:.14em;color:var(--muted)}
+.stats b{display:block;font-size:26px;font-weight:900;letter-spacing:-.04em;color:var(--title);margin:4px 0 2px;line-height:1.1}
+.ev{font-style:normal;font-size:11px;font-weight:700;color:var(--muted)}
+.ev.bon{color:var(--p-green)}.ev.mauvais{color:var(--p-pink)}
+.row.req{align-items:center;padding:8px 0}
+.row.req span{flex:none;font-size:11px;font-weight:700;color:var(--text);min-width:58px;text-align:right}
+@media(max-width:520px){.row.site .tag.gsc{font-size:0;padding:5px;gap:0}.row.site .tag.gsc i{width:9px;height:9px}}
 .switch{display:inline-flex;max-width:100%;flex-wrap:wrap;border:1px solid var(--border);border-radius:9px;overflow:hidden;background:var(--surface-2);margin-bottom:10px}
 .switch button{height:36px;border:0;border-radius:0;background:none;padding:0 14px;font-size:12px;font-weight:850;color:var(--title)}
 .switch button.on{background:var(--title);color:var(--bg)}
@@ -188,7 +200,7 @@ var store = {
   set: function(k,v){ mem[k]=v; try { localStorage.setItem(k,v); } catch(e){} },
   del: function(k){ delete mem[k]; try { localStorage.removeItem(k); } catch(e){} }
 };
-var etat = { agent:"chef", onglet:"equipe", demo:false, journal:[], sites:[], journalLong:[], site:"", filtreStatut:"actif", sousTickets:"attente", tickets:[], historique:[], demandes:[], fusions:[], recaps:[], clients:[], erreur:null, filtreAgent:"", filtreSite:"" };
+var etat = { agent:"chef", onglet:"equipe", demo:false, journal:[], sites:[], gsc:null, journalLong:[], site:"", filtreStatut:"actif", sousTickets:"attente", tickets:[], historique:[], demandes:[], fusions:[], recaps:[], clients:[], erreur:null, filtreAgent:"", filtreSite:"" };
 
 function saisieEnCours(){ var a=document.activeElement; if(a && (a.tagName==="TEXTAREA"||a.tagName==="INPUT") && a.value) return true; var m=document.getElementById("msg"); return !!(m && m.value); }
 function esc(s){ return String(s==null?"":s).replace(/[&<>"']/g,function(c){return {"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c];}); }
@@ -229,8 +241,10 @@ function charger(){
   var pr = gh("/repos/"+REPO+"/contents/journal/recaps");
   var pc = gh("/repos/"+REPO+"/contents/journal/clients");
   var pg = gh("/repos/"+REPO+"/contents/registre/sites.yaml",{brut:true}).catch(function(){return "";});
+  var pd = gh("/repos/"+REPO+"/contents/donnees/search-console.json?ref=donnees",{brut:true}).catch(function(){return null;});
   var ph = gh("/repos/"+REPO+"/issues?state=closed&sort=updated&per_page=100").catch(function(){return [];});
-  return Promise.all([pj,pt,pf,pr,pc,pp,ph,pg]).then(function(r){
+  return Promise.all([pj,pt,pf,pr,pc,pp,ph,pg,pd]).then(function(r){
+    try{ etat.gsc = r[8] ? JSON.parse(r[8]) : null; }catch(e){ etat.gsc=null; }
     etat.sites = lireRegistre(r[7]).sort(function(a,b){return String(a.nom).localeCompare(String(b.nom),"fr");});
     if(r[1]===null) throw new Error("Ton jeton n'a pas accès au repo "+REPO+". Sur GitHub, ouvre le jeton, choisis ce repo dans « Repository access », et donne les permissions Contents (lecture), Pull requests (lecture) et Issues (lecture et écriture).");
     if(!r[7]) etat.avis="Le registre des sites n'a pas pu être lu : il manque la permission Contents (lecture) sur le jeton."; else etat.avis=null;
@@ -389,6 +403,41 @@ function lireRegistre(txt){
   });
   return sites.filter(function(x){return x.id;});
 }
+function gscDe(site){
+  var g=etat.gsc; if(!g||!g.sites) return null;
+  if(site.domaine && g.sites[site.domaine]) return g.sites[site.domaine];
+  var t=null; Object.keys(g.sites).forEach(function(k){ if(g.sites[k].id===site.id) t=g.sites[k]; }); return t;
+}
+function pastilleGsc(site){
+  var d=gscDe(site);
+  if(d && d.etat==="ok") return '<span class="tag termine gsc"><i></i>Search Console</span>';
+  if(d && d.etat==="non_verifiee") return '<span class="tag en_attente gsc"><i></i>non vérifiée</span>';
+  if(d && d.etat==="sans_donnees") return '<span class="tag gsc"><i></i>sans données</span>';
+  return '<span class="tag gsc off"><i></i>non reliée</span>';
+}
+function nb(n){ return Number(n).toLocaleString("fr-FR"); }
+function evol(act,prec,inverse){
+  if(prec===null||prec===undefined||prec===0||act===null) return '<em class="ev">pas de comparaison</em>';
+  var d=act-prec, pct=Math.round(d/prec*100), bon=inverse?d<0:d>0;
+  if(Math.abs(d)<0.05) return '<em class="ev">stable</em>';
+  return '<em class="ev '+(bon?"bon":"mauvais")+'">'+(d>0?"▲":"▼")+' '+(inverse?Math.abs(d).toFixed(1).replace(".",",")+" place"+(Math.abs(d)>=2?"s":""):Math.abs(pct)+" %")+'</em>';
+}
+function carteGsc(site){
+  var d=gscDe(site), g=etat.gsc;
+  if(!d) return '<div class="card"><h3>Search Console</h3><p>Ce site n\'est pas relié à la Search Console.</p></div>';
+  if(d.etat==="non_verifiee") return '<div class="card"><h3>Search Console</h3><p>La propriété '+esc(d.propriete)+' existe mais n\'est pas vérifiée : Google ne donne aucun chiffre tant que le domaine n\'est pas validé.</p></div>';
+  if(d.etat==="sans_donnees") return '<div class="card"><h3>Search Console</h3><p>La propriété '+esc(d.propriete)+' est vérifiée, mais Google n\'a encore aucun chiffre sur les 56 derniers jours.</p></div>';
+  var p=d.periode, q=d.precedente||{};
+  var h='<div class="card"><h3>Search Console <span class="tag termine gsc" style="margin-left:6px"><i></i>reliée</span></h3><p>'+esc(d.propriete)+' · '+g.periode.jours+' derniers jours, comparés aux '+g.periode.jours+' précédents</p><div class="stats">';
+  h+='<div><small>Clics</small><b>'+nb(p.clics)+'</b>'+evol(p.clics,d.precedente?q.clics:null)+'</div>';
+  h+='<div><small>Impressions</small><b>'+nb(p.impressions)+'</b>'+evol(p.impressions,d.precedente?q.impressions:null)+'</div>';
+  h+='<div><small>Position moyenne</small><b>'+(p.position===null?"·":String(p.position).replace(".",","))+'</b>'+evol(p.position,d.precedente?q.position:null,true)+'</div>';
+  h+='<div><small>Taux de clic</small><b>'+(p.ctr*100).toFixed(1).replace(".",",")+' %</b><em class="ev">'+(p.clics?Math.round(p.clics_mobile/p.clics*100)+" % des clics sur mobile":"aucun clic")+'</em></div></div>';
+  var r=(d.requetes||[]).filter(function(x){return x.clics>0;}), titre="Recherches qui amènent des clics";
+  if(!r.length){ r=(d.requetes||[]).slice().sort(function(a,b){return b.impressions-a.impressions;}).slice(0,3); titre="Recherches où le site apparaît (sans clic)"; }
+  if(r.length){ h+='<h3 class="jour">'+titre+'</h3>'; r.forEach(function(x){ h+='<div class="row req"><div class="b"><div>'+esc(x.requete)+'</div></div><span>'+nb(x.clics)+' clic'+(x.clics>1?"s":"")+'</span><span>'+nb(x.impressions)+' vues</span><span>pos. '+String(x.position).replace(".",",")+'</span></div>'; }); }
+  return h+'<p class="tattente">Relevé du '+esc(new Date(g.releve_le).toLocaleDateString("fr-FR"))+'. Les chiffres ne se mettent pas encore à jour tout seuls.</p></div>';
+}
 function inconnu(v){ return !v || v==="a_confirmer"; }
 function evenementsDe(site){ var vus={}; return etat.journal.concat(etat.journalLong).filter(function(e){ var k=e.date+e.agent+e.etat; if(e.site!==site.id||vus[k]) return false; vus[k]=1; return true; }).sort(function(a,b){return a.date<b.date?1:-1;}); }
 function ticketsDe(site,liste){ var n=(site.nom||"").toLowerCase(); return liste.filter(function(t){ var x=(lireTicket(t).site||"").toLowerCase(); return x && (x.indexOf(n)===0 || x===site.id); }); }
@@ -402,7 +451,7 @@ function vueSites(){
   if(!liste.length) return h+'<div class="vide">Aucun site dans cette catégorie.</div>';
   liste.forEach(function(x){
     var st=STATUTS[x.statut]||["",x.statut||""], n=evenementsDe(x).length, att=ticketsDe(x,etat.tickets).length;
-    h+='<div class="row site" data-site="'+esc(x.id)+'"><span class="ini">'+esc((x.nom||"?").replace(/[^A-Za-zÀ-ÿ ]/g,"").split(" ").filter(Boolean).slice(0,2).map(function(w){return w.charAt(0).toUpperCase();}).join(""))+'</span><div class="b"><div>'+esc(x.nom)+'</div><small>'+(inconnu(x.domaine)?"domaine à confirmer":esc(x.domaine))+(x.commercial?" · "+esc(x.commercial):"")+'</small></div><span class="tag '+st[0]+'">'+esc(st[1])+'</span>'+(att?'<span class="tag en_attente">'+att+' ticket'+(att>1?"s":"")+'</span>':'')+'<span class="chev">›</span></div>';
+    h+='<div class="row site" data-site="'+esc(x.id)+'"><span class="ini">'+esc((x.nom||"?").replace(/[^A-Za-zÀ-ÿ ]/g,"").split(" ").filter(Boolean).slice(0,2).map(function(w){return w.charAt(0).toUpperCase();}).join(""))+'</span><div class="b"><div>'+esc(x.nom)+'</div><small>'+(inconnu(x.domaine)?"domaine à confirmer":esc(x.domaine))+(x.commercial?" · "+esc(x.commercial):"")+'</small></div>'+pastilleGsc(x)+'<span class="tag '+st[0]+'">'+esc(st[1])+'</span>'+(att?'<span class="tag en_attente">'+att+' ticket'+(att>1?"s":"")+'</span>':'')+'<span class="chev">›</span></div>';
   });
   return h;
 }
@@ -411,7 +460,7 @@ function vueSite(){
   var st=STATUTS[x.statut]||["",x.statut||""];
   var h='<div class="opts" style="margin:0 0 14px"><button data-onglet="sites">← Sites</button>'+(inconnu(x.domaine)?'':'<a href="https://'+esc(x.domaine)+'" target="_blank" rel="noopener"><button type="button">Ouvrir le site</button></a>')+(inconnu(x.preprod)?'':'<a href="'+esc(/^https?:/.test(x.preprod)?x.preprod:"https://"+x.preprod)+'" target="_blank" rel="noopener"><button type="button">Pré-prod</button></a>')+(inconnu(x.repo)?'':'<a href="https://github.com/'+esc(x.repo)+'" target="_blank" rel="noopener"><button type="button">Repo</button></a>')+'</div>';
   var infos=[["Statut",st[1]],["Domaine",x.domaine],["Hébergement",x.hebergement],["Mise en ligne",x.deploiement],["L\'agent peut déployer",x.agent_peut_deployer],["Blog",x.blog],["Offre",x.offre],["Suivi par",x.commercial]];
-  h+='<div class="card"><div class="infos">'+infos.map(function(i){ return '<div><small>'+i[0]+'</small><b class="'+(inconnu(i[1])?"nc":"")+'">'+esc(inconnu(i[1])?"à confirmer":i[1])+'</b></div>'; }).join("")+'</div>'+(x.notes?'<p class="tconstat">'+esc(x.notes)+'</p>':'')+'</div>';
+  h+=carteGsc(x)+'<div style="height:12px"></div><div class="card"><div class="infos">'+infos.map(function(i){ return '<div><small>'+i[0]+'</small><b class="'+(inconnu(i[1])?"nc":"")+'">'+esc(inconnu(i[1])?"à confirmer":i[1])+'</b></div>'; }).join("")+'</div>'+(x.notes?'<p class="tconstat">'+esc(x.notes)+'</p>':'')+'</div>';
   var att=ticketsDe(x,etat.tickets);
   if(att.length){ h+='<h2>Tickets en attente ('+att.length+')</h2>'; att.forEach(function(t){ h+=carteTicket(t,false); }); }
   var ev=evenementsDe(x), clos=ticketsDe(x,etat.historique);
@@ -541,6 +590,7 @@ function donneesExemple(){
    {date:il(1500),agent:"rapporteur",site:"aucun",mission:null,etat:"termine",resume:"Récap du jour écrit",lien:null,duree_s:40}
   ];
   etat.sites=[{id:"site-exemple-a",nom:"Site exemple A",repo:"exemple/site-exemple-a",domaine:"exemple-a.fr",hebergement:"vps",deploiement:"auto",agent_peut_deployer:"oui",blog:"non",offre:"a_confirmer",commercial:"Prénom",statut:"actif",notes:null},{id:"site-exemple-c",nom:"Site exemple C",repo:"exemple/site-exemple-c",domaine:"exemple-c.fr",hebergement:"a_confirmer",deploiement:"a_confirmer",agent_peut_deployer:"a_confirmer",blog:"oui",offre:"a_confirmer",commercial:"Prénom",statut:"actif",notes:"Note d'exemple sur ce site."},{id:"site-exemple-e",nom:"Site exemple E",repo:"a_confirmer",domaine:"a_confirmer",statut:"preprod",commercial:"Prénom"}];
+  etat.gsc={releve_le:"2026-12-30",periode:{jours:28},sites:{"exemple-a.fr":{id:"site-exemple-a",propriete:"exemple-a.fr",etat:"ok",periode:{clics:120,impressions:2600,ctr:0.046,position:8.6,clics_mobile:89},precedente:{clics:95,impressions:2100,position:9.4},requetes:[{requete:"exemple de recherche",clics:21,impressions:80,position:4.2},{requete:"autre recherche d'exemple",clics:5,impressions:156,position:9.7}]},"exemple-c.fr":{id:"site-exemple-c",propriete:"exemple-c.fr",etat:"non_verifiee"}}};
   etat.historique=[{number:8,state:"closed",closed_at:il(4000),comments:0,title:"[proposition] Site exemple D : lien cassé",body:"Agent : sentinelle\nSite : Site exemple D\nProblème : le lien vers la page contact est cassé\nPreuve : pied de page, toutes les pages\nCorrection proposée : corriger l'adresse du lien sur les 6 pages",fil:[{user:{login:"arsnplp"},created_at:il(4100),body:"Accepté"},{user:{login:"arsnplp"},created_at:il(4010),body:"[agent:ouvrier]\nFait : lien corrigé sur 6 pages, demande de fusion validée."}]}];
   etat.tickets=[{number:9,state:"open",comments:0,title:"[proposition] Site exemple A : images sans texte alternatif",html_url:"https://github.com/exemple/exemple/issues/9",body:"Agent : sentinelle\nSite : Site exemple A\nProblème : 12 images n'ont pas de texte alternatif\nPreuve : page d'accueil et page services\nGravité : important\nCorrection proposée : ajouter un texte alternatif descriptif sur les 12 images, sans toucher au reste\nRisque de la correction : aucun"},{number:1,title:"[décision] Site exemple B : quelle adresse garder ?",html_url:"https://github.com/exemple/exemple/issues/1",body:"Agent : sentinelle\nSite : Site exemple B\nQuestion : quelle est l'adresse officielle du site ?\nConstat : le registre et le code du site ne disent pas la même chose\nA : exemple-b.fr. L'Ouvrier corrige les 13 pages.\nB : www.exemple-b.fr. Le code ne change pas, le registre est corrigé.\nEn attendant : aucun agent ne touche aux adresses de ce site\nRépondre : A ou B en commentaire"}];
   etat.demandes=[{number:2,state:"open",title:"[demande:sentinelle] exemple",body:"Vérifie que tous les sites ont bien leurs mentions légales",created_at:il(50),comments:1,fil:[{user:{login:"arsnplp"},created_at:il(48),body:"[agent:sentinelle]\nCompris : contrôler la page de mentions légales sur tous les sites actifs\nSuite : je te donne la liste des sites où il manque quelque chose"}]}];
