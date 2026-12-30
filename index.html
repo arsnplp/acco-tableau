@@ -122,6 +122,27 @@ body.chat-ouvert .banner{margin:12px 16px 0}
 .saisie button{width:36px;height:36px;padding:0;flex:none;font-size:17px;line-height:1}
 .saisie small{display:block;text-align:center;color:var(--muted);font-size:10px;margin-top:6px}
 @media(max-width:820px){.chat{grid-template-columns:minmax(0,1fr)}.cote{display:none}.saisie{left:0}.convtete button[data-nouveau]{padding:0 10px}.saisie small{display:none}}
+.ticket{background:var(--surface);border:1px solid var(--border);border-radius:var(--radius);padding:16px 17px;margin:0 0 12px}
+.ticket.a-moi{border-color:var(--title)}
+.tpills{margin-bottom:6px}
+.ticket h3{margin:0;font-size:17px;font-weight:850;letter-spacing:-.4px;line-height:1.25}
+.tconstat{margin:8px 0 0;font-size:13px;line-height:1.55;color:var(--text)}
+.tcorr{margin-top:12px;padding:11px 13px;background:var(--surface-2);border-radius:var(--radius-sm);font-size:13px;font-weight:700;color:var(--title);line-height:1.5}
+.tcorr small{display:block;font-size:10px;font-weight:800;text-transform:uppercase;letter-spacing:.14em;color:var(--muted);margin-bottom:4px}
+.tchoix{margin-top:12px;border:1px solid var(--border);border-radius:var(--radius-sm);overflow:hidden}
+.tligne{display:flex;align-items:center;gap:12px;padding:10px 12px;border-bottom:1px solid var(--border);font-size:13px}
+.tligne:last-child{border-bottom:0}
+.tligne b{display:grid;place-items:center;flex:none;width:26px;height:26px;border-radius:99px;background:var(--title);color:var(--bg);font-size:12px;font-weight:900}
+.tligne span{flex:1;min-width:0;overflow-wrap:anywhere;font-weight:700;color:var(--title);line-height:1.45}
+.tligne button{height:34px;padding:0 14px;font-size:12px;flex:none}
+.tattente,.trep{margin:10px 0 0;font-size:11px;color:var(--muted)}
+.trep{color:var(--p-green);font-weight:700}
+.tfil{margin-top:14px;padding-top:14px;border-top:1px solid var(--border)}
+.tfil .m{margin-bottom:14px}
+.tactions{display:flex;flex-wrap:wrap;gap:8px;margin-top:14px}
+.tactions input{flex:1;min-width:170px}
+.row.hist{align-items:center;cursor:pointer}
+.row.hist button{height:32px;padding:0 13px;font-size:12px}
 .filtres{display:flex;gap:8px;flex-wrap:wrap;margin-bottom:8px}
 </style>
 </head>
@@ -153,7 +174,7 @@ var store = {
   set: function(k,v){ mem[k]=v; try { localStorage.setItem(k,v); } catch(e){} },
   del: function(k){ delete mem[k]; try { localStorage.removeItem(k); } catch(e){} }
 };
-var etat = { agent:"chef", onglet:"equipe", demo:false, journal:[], tickets:[], demandes:[], fusions:[], recaps:[], clients:[], erreur:null, filtreAgent:"", filtreSite:"" };
+var etat = { agent:"chef", onglet:"equipe", demo:false, journal:[], tickets:[], historique:[], demandes:[], fusions:[], recaps:[], clients:[], erreur:null, filtreAgent:"", filtreSite:"" };
 
 function saisieEnCours(){ var a=document.activeElement; if(a && (a.tagName==="TEXTAREA"||a.tagName==="INPUT") && a.value) return true; var m=document.getElementById("msg"); return !!(m && m.value); }
 function esc(s){ return String(s==null?"":s).replace(/[&<>"']/g,function(c){return {"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c];}); }
@@ -193,17 +214,21 @@ function charger(){
   var pp = gh("/repos/"+REPO+"/pulls?state=open&per_page=50").catch(function(){return [];});
   var pr = gh("/repos/"+REPO+"/contents/journal/recaps");
   var pc = gh("/repos/"+REPO+"/contents/journal/clients");
-  return Promise.all([pj,pt,pf,pr,pc,pp]).then(function(r){
+  var ph = gh("/repos/"+REPO+"/issues?state=closed&sort=updated&per_page=100").catch(function(){return [];});
+  return Promise.all([pj,pt,pf,pr,pc,pp,ph]).then(function(r){
     etat.journal = [].concat.apply([],r[0]).sort(function(a,b){return a.date<b.date?1:-1;});
     var tous = (r[1]||[]).filter(function(i){return !i.pull_request;});
     etat.tickets = tous.filter(function(i){return i.state==="open" && !estDemande(i);});
+    var vusH={}; etat.historique.forEach(function(t){ if(t.ouvert) vusH[t.number]=t.fil; });
+    etat.historique = ((r[6]||[]).filter(function(i){return !i.pull_request && !estDemande(i);})).sort(function(x,y){return x.closed_at<y.closed_at?1:-1;});
+    etat.historique.forEach(function(t){ if(vusH[t.number]){ t.ouvert=true; t.fil=vusH[t.number]; } });
     var anciennes = {}; etat.demandes.forEach(function(d){ anciennes[d.number]=d; });
     etat.demandes = tous.filter(estDemande).slice(0,12).map(function(d){ var a=anciennes[d.number]; if(a && a.updated_at===d.updated_at) d.fil=a.fil; return d; });
     var vus={}; etat.fusions = ((r[5]||[]).map(function(p){ return {title:p.title,html_url:p.html_url,repository_url:"/"+REPO.split("/")[1]}; })).concat((r[2] && r[2].items) || []).filter(function(p){ if(vus[p.html_url]) return false; vus[p.html_url]=1; return true; });
     etat.recaps = (Array.isArray(r[3])?r[3]:[]).filter(function(f){return /\.md$/.test(f.name);}).sort(function(a,b){return a.name<b.name?1:-1;});
     etat.clients = (Array.isArray(r[4])?r[4]:[]).filter(function(f){return f.type==="dir";});
     document.getElementById("maj").textContent = "à jour à "+heure(new Date().toISOString());
-    return Promise.all(etat.demandes.filter(function(d){return d.comments>0 && !d.fil;}).map(function(d){ return gh("/repos/"+REPO+"/issues/"+d.number+"/comments?per_page=50").then(function(c){ d.fil=c||[]; }); }));
+    return Promise.all(etat.demandes.concat(etat.tickets).filter(function(d){return d.comments>0 && !d.fil;}).map(function(d){ return gh("/repos/"+REPO+"/issues/"+d.number+"/comments?per_page=50").then(function(c){ d.fil=c||[]; }); }));
   }).catch(function(e){ etat.erreur=e.message; }).then(rendre);
 }
 
@@ -221,7 +246,9 @@ function vueAgent(){
   AGENTS.forEach(function(x){ var e=etatAgent(x[0]); h+='<button data-agent="'+x[0]+'" class="'+(x[0]===a[0]?"on":"")+'"><span class="dot '+e.cls+'"></span>'+esc(x[1])+'</button>'; });
   h+='</aside><section class="conv"><div class="convtete"><button data-onglet="equipe" aria-label="Retour à l\'équipe">←</button><div class="qui2"><b>'+esc(a[1])+'</b><small><span class="dot '+st.cls+'"></span>'+esc(st.txt)+'</small></div><span class="sp"></span><button data-nouveau="1">Nouveau sujet</button><button data-journal="'+a[0]+'">Journal</button></div><div class="msgs">';
   var fils=filsDe(a[0]);
-  if(!fils.length) h+='<div class="accueil"><h2>Que veux-tu demander à '+esc(a[1])+' ?</h2><p>'+esc(a[2])+'.</p></div>';
+  var miens=etat.tickets.filter(function(t){ return lireTicket(t).agent===a[0]; });
+  if(miens.length){ h+='<div class="sep"><span>Ses tickets en attente</span></div>'; miens.forEach(function(t){ h+=carteTicket(t,false); }); if(fils.length) h+='<div class="sep"><span>Conversation</span></div>'; }
+  if(!fils.length && !miens.length) h+='<div class="accueil"><h2>Que veux-tu demander à '+esc(a[1])+' ?</h2><p>'+esc(a[2])+'.</p></div>';
   fils.forEach(function(d,n){
     var fil=d.fil||[], ouverte=d.state==="open";
     if(n>0) h+='<div class="sep"><span>Nouveau sujet, '+esc(jourLisible(d.created_at))+'</span></div>';
@@ -270,20 +297,63 @@ function vueEquipe(){
   });
   return h+'</div>';
 }
-function vueTickets(){
-  var h='<h2>Décisions à prendre ('+etat.tickets.length+')</h2>';
-  if(!etat.tickets.length) h+='<div class="vide">Aucun ticket ouvert.</div>';
-  etat.tickets.forEach(function(t){
-    var o=optionsTicket(t.body);
-    h+='<div class="card" style="margin-bottom:10px"><h3>'+esc(t.title)+'</h3><pre>'+esc(t.body)+'</pre><div class="opts">';
-    o.forEach(function(x){ h+='<button class="pri" data-ticket="'+t.number+'" data-lettre="'+x.lettre+'">Répondre '+x.lettre+'</button>'; });
-    h+='<a href="'+esc(lienSur(t.html_url)||"#")+'" target="_blank" rel="noopener"><button type="button">Ouvrir sur GitHub</button></a></div></div>';
+function lireTicket(t){
+  var o={options:[],champs:{}};
+  (t.body||"").split("\n").forEach(function(l){
+    var m=/^\s*([A-D])\s*:\s*(.+)$/.exec(l); if(m){ o.options.push({lettre:m[1],texte:m[2].trim()}); return; }
+    var c=/^\s*([^:]{2,40}?)\s*:\s*(.+)$/.exec(l); if(c) o.champs[c[1].trim().toLowerCase()]=c[2].trim();
   });
+  var c=o.champs;
+  o.type=o.options.length?"decision":"proposition";
+  o.titre=c["question"]||c["problème"]||(t.title||"").replace(/^\[[^\]]+\]\s*/,"");
+  o.constat=c["constat"]||c["preuve"]||"";
+  o.correction=c["correction proposée"]||c["correction"]||"";
+  o.site=c["site"]||""; o.gravite=c["gravité"]||""; o.attente=c["en attendant"]||"";
+  o.agent=(c["agent"]||c["qui"]||"").toLowerCase().replace(/[^a-z-]/g,"");
+  ["titre","constat","correction","attente"].forEach(function(k){ if(o[k]) o[k]=o[k].charAt(0).toUpperCase()+o[k].slice(1); });
+  return o;
+}
+function reponseDe(t){ var f=t.fil||[]; for(var k=f.length-1;k>=0;k--){ if(!/^\[agent:/i.test(f[k].body||"")) return f[k].body; } return null; }
+function attendMoi(t){ var f=t.fil||[]; return !f.length || /^\[agent:/i.test(f[f.length-1].body||""); }
+function filTicket(t){
+  var h=""; (t.fil||[]).forEach(function(c){ var m=/^\[agent:([a-z-]+)\][ \t]*\n?/i.exec(c.body||""); var x=m?nomAgent(m[1].toLowerCase()):null; h+= m ? msgAgent(x?x[1]:m[1],c.created_at,(c.body||"").slice(m[0].length)) : msgMoi(c.body); });
+  return h?'<div class="tfil">'+h+'</div>':"";
+}
+function carteTicket(t,clos){
+  var o=lireTicket(t), ag=nomAgent(o.agent), rep=reponseDe(t), aMoi=!clos&&attendMoi(t);
+  var h='<article class="ticket'+(aMoi?" a-moi":"")+'"><div class="tpills"><span class="tag '+(o.type==="decision"?"en_cours":"en_attente")+'">'+(o.type==="decision"?"Décision":"Proposition")+'</span>'+(o.site?'<span class="tag">'+esc(o.site)+'</span>':'')+(ag?'<span class="tag">'+esc(ag[1])+'</span>':'')+(o.gravite?'<span class="tag '+(/critique/i.test(o.gravite)?"echec":"")+'">'+esc(o.gravite)+'</span>':'')+(clos?'<span class="tag termine">traité le '+esc(new Date(t.closed_at).toLocaleDateString("fr-FR"))+'</span>':'')+'</div>';
+  h+='<h3>'+esc(o.titre)+'</h3>';
+  if(o.constat) h+='<p class="tconstat">'+esc(o.constat)+'</p>';
+  if(o.correction) h+='<div class="tcorr"><small>Ce qu\'il propose</small>'+esc(o.correction)+'</div>';
+  if(o.options.length){ h+='<div class="tchoix">'; o.options.forEach(function(x){ h+='<div class="tligne"><b>'+x.lettre+'</b><span>'+esc(x.texte)+'</span>'+(aMoi?'<button data-ticket="'+t.number+'" data-lettre="'+x.lettre+'">Choisir</button>':'')+'</div>'; }); h+='</div>'; }
+  if(o.attente && !clos) h+='<p class="tattente">En attendant : '+esc(o.attente)+'</p>';
+  h+=filTicket(t);
+  if(clos) return h+'</article>';
+  if(!aMoi && rep) h+='<p class="trep">Tu as répondu. L\'agent n\'a pas encore repris.</p>';
+  h+='<div class="tactions">';
+  if(aMoi && !o.options.length) h+='<button class="pri" data-ticket="'+t.number+'" data-lettre="Accepté">Accepter</button><button data-ticket="'+t.number+'" data-lettre="Refusé">Refuser</button>';
+  h+='<input data-rep="'+t.number+'" placeholder="Ou réponds-lui ici"><button data-repondre="'+t.number+'">Envoyer</button></div></article>';
+  return h;
+}
+function vueTickets(){
+  var h='<h2>Tickets ('+etat.tickets.length+')</h2>';
+  if(!etat.tickets.length) h+='<div class="vide">Aucun ticket en attente.</div>';
+  etat.tickets.forEach(function(t){ h+=carteTicket(t,false); });
   h+='<h2>Demandes de fusion à valider ('+etat.fusions.length+')</h2>';
   if(!etat.fusions.length) h+='<div class="vide">Rien à valider.</div>';
   etat.fusions.forEach(function(p){
     var repo=(p.repository_url||"").split("/").pop();
     h+='<div class="row"><div class="b"><span class="tag">'+esc(repo)+'</span><div><a href="'+esc(lienSur(p.html_url)||"#")+'" target="_blank" rel="noopener">'+esc(p.title)+'</a></div></div></div>';
+  });
+  return h;
+}
+function vueHistorique(){
+  var h='<h2>Tickets traités ('+etat.historique.length+')</h2>';
+  if(!etat.historique.length) return h+'<div class="vide">Aucun ticket traité pour l\'instant.</div>';
+  etat.historique.forEach(function(t){
+    if(t.ouvert){ h+=carteTicket(t,true); return; }
+    var o=lireTicket(t);
+    h+='<div class="row hist" data-voir="'+t.number+'"><time>'+esc(new Date(t.closed_at).toLocaleDateString("fr-FR",{day:"2-digit",month:"2-digit"}))+'</time><div class="b">'+(o.site?'<span class="tag">'+esc(o.site)+'</span>':'')+'<span class="tag '+(o.type==="decision"?"en_cours":"en_attente")+'">'+(o.type==="decision"?"Décision":"Proposition")+'</span><div>'+esc(o.titre)+'</div></div><button data-voir="'+t.number+'">Voir</button></div>';
   });
   return h;
 }
@@ -306,7 +376,7 @@ function vueRecaps(){
   return h;
 }
 
-var TITRES={equipe:["Équipe d'agents","Qui travaille sur quoi, en ce moment."],tickets:["À traiter","Tes décisions et les demandes de fusion à valider."],journal:["Journal","Tout ce que les agents ont fait sur 7 jours."],recaps:["Récaps","Le récap du jour et le récap mensuel de chaque client."],reglages:["Réglages","Connexion au repo des agents."]};
+var TITRES={historique:["Historique","Tous les tickets déjà traités."],equipe:["Équipe d'agents","Qui travaille sur quoi, en ce moment."],tickets:["À traiter","Accepte, choisis ou réponds. L'agent s'occupe du reste."],journal:["Journal","Tout ce que les agents ont fait sur 7 jours."],recaps:["Récaps","Le récap du jour et le récap mensuel de chaque client."],reglages:["Réglages","Connexion au repo des agents."]};
 function appliquerTheme(){ var t=store.get("theme"); if(t==="dark") document.documentElement.setAttribute("data-theme","dark"); else document.documentElement.removeAttribute("data-theme"); }
 function rendre(){
   var v=document.getElementById("vue");
@@ -315,13 +385,13 @@ function rendre(){
   var cle=(!etat.demo && !store.get("jeton"))?"reglages":etat.onglet;
   var ag=cle==="agent"?nomAgent(etat.agent):null; var tt=ag?[ag[1],ag[2]]:(TITRES[cle]||TITRES.equipe); document.getElementById("titre").textContent=tt[0]; document.getElementById("sous").textContent=tt[1];
   if(!etat.demo && !store.get("jeton")){ document.getElementById("nav").innerHTML=""; v.innerHTML=vueReglages(); return; }
-  var onglets=[["equipe","Équipe"],["tickets","À traiter"],["journal","Journal"],["recaps","Récaps"]];
-  var n=etat.tickets.length+etat.fusions.length;
+  var onglets=[["equipe","Équipe"],["tickets","À traiter"],["historique","Historique"],["journal","Journal"],["recaps","Récaps"]];
+  var n=etat.tickets.filter(attendMoi).length+etat.fusions.length;
   document.getElementById("nav").innerHTML=onglets.map(function(o){return '<button data-onglet="'+o[0]+'" class="'+((etat.onglet===o[0]||(etat.onglet==="agent"&&o[0]==="equipe"))?"on":"")+'">'+o[1]+(o[0]==="tickets"&&n?'<span class="n">'+n+'</span>':'')+'</button>';}).join("");
   var h="";
   if(etat.demo) h+='<div class="banner">Données d\'exemple, inventées pour montrer l\'écran. Rien ici n\'est réel.</div>';
   if(etat.erreur) h+='<div class="banner">'+esc(etat.erreur)+'</div>';
-  h+= etat.onglet==="equipe"?vueEquipe(): etat.onglet==="tickets"?vueTickets(): etat.onglet==="agent"?vueAgent(): etat.onglet==="journal"?vueJournal(): etat.onglet==="reglages"?vueReglages(): vueRecaps();
+  h+= etat.onglet==="equipe"?vueEquipe(): etat.onglet==="tickets"?vueTickets(): etat.onglet==="historique"?vueHistorique(): etat.onglet==="agent"?vueAgent(): etat.onglet==="journal"?vueJournal(): etat.onglet==="reglages"?vueReglages(): vueRecaps();
   v.innerHTML=h;
   if(enChat){ window.scrollTo(0,document.body.scrollHeight); }
 }
@@ -343,6 +413,7 @@ document.addEventListener("click",function(e){
   else if(t.id==="oublier"){ store.del("jeton"); etat.demo=false; rendre(); }
   else if(t.id==="envoyer"){ envoyerDemande(); }
   else if(t.dataset.repondre){ repondreDemande(t.dataset.repondre); }
+  else if(t.dataset.voir){ voirTicket(t.dataset.voir); }
   else if(t.dataset.ticket){ repondre(t.dataset.ticket,t.dataset.lettre,t); }
   else if(t.dataset.lire){ lire(t.dataset.lire,etat.recaps); }
   else if(t.dataset.client){ lireClient(t.dataset.client); }
@@ -353,11 +424,16 @@ document.addEventListener("change",function(e){
   if(e.target.id==="fAgent"){ etat.filtreAgent=e.target.value; rendre(); }
   if(e.target.id==="fSite"){ etat.filtreSite=e.target.value; rendre(); }
 });
+function voirTicket(num){
+  var t=null; etat.historique.forEach(function(x){ if(String(x.number)===String(num)) t=x; }); if(!t) return;
+  t.ouvert=true; if(etat.demo || !t.comments){ t.fil=t.fil||[]; rendre(); return; }
+  gh("/repos/"+REPO+"/issues/"+num+"/comments?per_page=50").then(function(c){ t.fil=c||[]; rendre(); }).catch(function(e){ etat.erreur=e.message; rendre(); });
+}
 function repondre(num,lettre,bouton){
   if(etat.demo){ etat.erreur="Mode exemple : la réponse "+lettre+" n'a pas été envoyée."; rendre(); return; }
-  if(bouton.dataset.sur!=="1"){ bouton.dataset.sur="1"; bouton.textContent="Confirmer "+lettre+" ?"; return; }
+  if(bouton.dataset.sur!=="1"){ bouton.dataset.sur="1"; bouton.textContent="Confirmer : "+lettre+" ?"; return; }
   bouton.disabled=true;
-  gh("/repos/"+REPO+"/issues/"+num+"/comments",{methode:"POST",corps:{body:lettre}}).then(function(){ etat.erreur="Réponse "+lettre+" envoyée sur le ticket "+num+"."; return charger(); }).catch(function(err){ etat.erreur=err.message; rendre(); });
+  gh("/repos/"+REPO+"/issues/"+num+"/comments",{methode:"POST",corps:{body:lettre}}).then(function(){ return charger(); }).catch(function(err){ etat.erreur=err.message; rendre(); });
 }
 function lire(chemin,liste){
   if(etat.demo) return;
@@ -382,7 +458,8 @@ function donneesExemple(){
    {date:il(205),agent:"relecteur",site:"site-exemple-c",mission:null,etat:"echec",resume:"Article refusé : un chiffre sans source",lien:null,duree_s:95},
    {date:il(1500),agent:"rapporteur",site:"aucun",mission:null,etat:"termine",resume:"Récap du jour écrit",lien:null,duree_s:40}
   ];
-  etat.tickets=[{number:1,title:"[décision] Site exemple B : quelle adresse garder ?",html_url:"https://github.com/exemple/exemple/issues/1",body:"Site : Site exemple B\nQuestion : quelle est l'adresse officielle du site ?\nConstat : le registre et le code du site ne disent pas la même chose\nA : exemple-b.fr. L'Ouvrier corrige les 13 pages.\nB : www.exemple-b.fr. Le code ne change pas, le registre est corrigé.\nEn attendant : aucun agent ne touche aux adresses de ce site\nRépondre : A ou B en commentaire"}];
+  etat.historique=[{number:8,state:"closed",closed_at:il(4000),comments:0,title:"[proposition] Site exemple D : lien cassé",body:"Agent : sentinelle\nSite : Site exemple D\nProblème : le lien vers la page contact est cassé\nPreuve : pied de page, toutes les pages\nCorrection proposée : corriger l'adresse du lien sur les 6 pages",fil:[{user:{login:"arsnplp"},created_at:il(4100),body:"Accepté"},{user:{login:"arsnplp"},created_at:il(4010),body:"[agent:ouvrier]\nFait : lien corrigé sur 6 pages, demande de fusion validée."}]}];
+  etat.tickets=[{number:9,state:"open",comments:0,title:"[proposition] Site exemple A : images sans texte alternatif",html_url:"https://github.com/exemple/exemple/issues/9",body:"Agent : sentinelle\nSite : Site exemple A\nProblème : 12 images n'ont pas de texte alternatif\nPreuve : page d'accueil et page services\nGravité : important\nCorrection proposée : ajouter un texte alternatif descriptif sur les 12 images, sans toucher au reste\nRisque de la correction : aucun"},{number:1,title:"[décision] Site exemple B : quelle adresse garder ?",html_url:"https://github.com/exemple/exemple/issues/1",body:"Agent : sentinelle\nSite : Site exemple B\nQuestion : quelle est l'adresse officielle du site ?\nConstat : le registre et le code du site ne disent pas la même chose\nA : exemple-b.fr. L'Ouvrier corrige les 13 pages.\nB : www.exemple-b.fr. Le code ne change pas, le registre est corrigé.\nEn attendant : aucun agent ne touche aux adresses de ce site\nRépondre : A ou B en commentaire"}];
   etat.demandes=[{number:2,state:"open",title:"[demande:sentinelle] exemple",body:"Vérifie que tous les sites ont bien leurs mentions légales",created_at:il(50),comments:1,fil:[{user:{login:"arsnplp"},created_at:il(48),body:"[agent:sentinelle]\nCompris : contrôler la page de mentions légales sur tous les sites actifs\nSuite : je te donne la liste des sites où il manque quelque chose"}]}];
   etat.fusions=[{title:"[mission 001] nofollow sur le lien de pied de page",html_url:"https://github.com/exemple/exemple/pull/2",repository_url:"https://api.github.com/repos/exemple/site-exemple-a"}];
   etat.recaps=[{name:jour(n)+".md",path:"x",texte:"Récap du jour (exemple)\n\nFait\n- Site exemple C : article du mois rédigé (Rédacteur)\n- Tous les sites : relevé hebdomadaire (Sentinelle)\n\nEn attente de toi\n- Site exemple B : quelle adresse garder ?\n\nEn échec\n- Site exemple C : article refusé, un chiffre sans source (Relecteur)"}];
