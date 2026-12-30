@@ -76,7 +76,7 @@ textarea:hover,textarea:focus{border-color:var(--text)}
 .bulle pre{margin-top:4px}
 nav button{font-size:11px}
 @media(min-width:700px){nav button{font-size:14px}}
-.parler{margin-bottom:14px;border-color:var(--title)}
+.card .ouvrir{color:var(--p-blue);font-weight:700;margin-top:10px}
 .fil{padding:6px 0 16px;border-bottom:1px solid var(--border);margin-bottom:10px}
 .suite{display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin-top:10px}
 .suite input{flex:1;min-width:150px}
@@ -115,7 +115,7 @@ var store = {
   set: function(k,v){ mem[k]=v; try { localStorage.setItem(k,v); } catch(e){} },
   del: function(k){ delete mem[k]; try { localStorage.removeItem(k); } catch(e){} }
 };
-var etat = { onglet:"equipe", demo:false, journal:[], tickets:[], demandes:[], fusions:[], recaps:[], clients:[], erreur:null, filtreAgent:"", filtreSite:"" };
+var etat = { agent:"chef", onglet:"equipe", demo:false, journal:[], tickets:[], demandes:[], fusions:[], recaps:[], clients:[], erreur:null, filtreAgent:"", filtreSite:"" };
 
 function saisieEnCours(){ var a=document.activeElement; if(a && (a.tagName==="TEXTAREA"||a.tagName==="INPUT") && a.value) return true; var m=document.getElementById("msg"); return !!(m && m.value); }
 function esc(s){ return String(s==null?"":s).replace(/[&<>"']/g,function(c){return {"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c];}); }
@@ -169,26 +169,33 @@ function charger(){
   }).catch(function(e){ etat.erreur=e.message; }).then(rendre);
 }
 
-function estDemande(i){ return /^\[demande\]/i.test(i.title||""); }
+function estDemande(i){ return /^\[demande(:[a-z-]+)?\]/i.test(i.title||""); }
+function agentDe(i){ var m=/^\[demande:([a-z-]+)\]/i.exec(i.title||""); return m?m[1].toLowerCase():"chef"; }
+function nomAgent(id){ for(var k=0;k<AGENTS.length;k++){ if(AGENTS[k][0]===id) return AGENTS[k]; } return null; }
 function bulle(qui,quand,texte,moi){ return '<div class="bulle'+(moi?" moi":"")+'"><small>'+esc(qui)+(quand?", "+esc(jourLisible(quand))+" "+esc(heure(quand)):"")+'</small><pre>'+esc(texte)+'</pre></div>'; }
-function vueDemander(){
-  var h='';
-  if(!etat.demandes.length) h+='<div class="vide">Aucun message pour l\'instant. Écris ta première demande en bas de l\'écran.</div>';
-  etat.demandes.slice().reverse().forEach(function(d){
+function vueAgent(){
+  var a=nomAgent(etat.agent); if(!a) return vueEquipe();
+  var s=etatAgent(a[0]);
+  var h='<div class="opts" style="margin:0 0 14px"><button data-onglet="equipe">← Équipe</button><button data-journal="'+a[0]+'">Voir son journal</button></div>';
+  h+='<div class="card"><h3><span class="dot '+s.cls+'"></span>'+esc(s.txt)+'</h3>'+(s.ev?'<p>'+esc(s.ev.resume)+' ('+esc(jourLisible(s.ev.date))+', '+esc(heure(s.ev.date))+')</p>':'')+'</div>';
+  var fils=etat.demandes.filter(function(d){return agentDe(d)===a[0];}).slice().reverse();
+  h+='<h2>Chat avec '+esc(a[1])+'</h2>';
+  if(!fils.length) h+='<div class="vide">Aucun message pour l\'instant. Écris ta première demande en bas de l\'écran.</div>';
+  fils.forEach(function(d){
     var fil=d.fil||[], ouverte=d.state==="open";
     var st=!ouverte?["termine","terminée"]:(fil.length?["en_cours","en cours"]:["en_attente","envoyée, pas encore lue"]);
     h+='<div class="fil">'+bulle("Toi",d.created_at,d.body||d.title,true);
-    fil.forEach(function(c){ var moi=c.user&&c.user.login==="arsnplp"&&!/^(Compris|Fait|Confié)/.test(c.body||""); h+=bulle(moi?"Toi":"Chef d\'équipe",c.created_at,c.body,moi); });
+    fil.forEach(function(c){ var m=/^\[agent:([a-z-]+)\][ \t]*\n?/i.exec(c.body||""); var n=m?nomAgent(m[1].toLowerCase()):null; h+=bulle(m?(n?n[1]:m[1]):"Toi",c.created_at,m?(c.body||"").slice(m[0].length):c.body,!m); });
     h+='<div class="suite"><span class="tag '+st[0]+'">'+st[1]+'</span>'+(ouverte&&fil.length?'<input data-rep="'+d.number+'" placeholder="Répondre dans ce fil"><button data-repondre="'+d.number+'">Envoyer</button>':'')+'</div></div>';
   });
-  h+='<div class="compose"><textarea id="msg" rows="1" placeholder="Écris au Chef d\'équipe"></textarea><button class="pri" id="envoyer">Envoyer</button></div>';
+  h+='<div class="compose"><textarea id="msg" rows="1" placeholder="Écris à '+esc(a[1])+'"></textarea><button class="pri" id="envoyer">Envoyer</button></div>';
   return h;
 }
 function envoyerDemande(){
   var t=(document.getElementById("msg").value||"").trim(); if(!t) return;
   if(etat.demo){ etat.erreur="Mode exemple : la demande n'a pas été envoyée."; rendre(); return; }
-  var titre="[demande] "+t.replace(/\s+/g," ").slice(0,70);
-  gh("/repos/"+REPO+"/issues",{methode:"POST",corps:{title:titre,body:t}}).then(function(){ etat.onglet="demander"; return charger(); }).then(function(){ window.scrollTo(0,document.body.scrollHeight); }).catch(function(e){ etat.erreur=e.message; rendre(); });
+  var titre="[demande:"+etat.agent+"] "+t.replace(/\s+/g," ").slice(0,70);
+  gh("/repos/"+REPO+"/issues",{methode:"POST",corps:{title:titre,body:t}}).then(function(){ return charger(); }).then(function(){ window.scrollTo(0,document.body.scrollHeight); }).catch(function(e){ etat.erreur=e.message; rendre(); });
 }
 function repondreDemande(num){
   var c=document.querySelector('input[data-rep="'+num+'"]'); var t=c?(c.value||"").trim():""; if(!t) return;
@@ -209,10 +216,10 @@ function ligne(ev){
 }
 
 function vueEquipe(){
-  var h='<div class="card parler"><h3>Parler au Chef d\'équipe</h3><p>Une demande, une question : il la confie aux bons agents et te répond.</p><div class="opts"><input id="msg" placeholder="Écris ta demande ici" style="flex:1;min-width:180px"><button class="pri" id="envoyer">Envoyer</button><button data-onglet="demander">Voir le chat</button></div></div><div class="grid">';
+  var h='<div class="grid">';
   AGENTS.forEach(function(a){
     var s=etatAgent(a[0]);
-    h+='<div class="card" data-agent="'+a[0]+'" style="cursor:pointer"><h3><span class="dot '+s.cls+'"></span>'+esc(a[1])+'</h3><p>'+esc(a[2])+'</p><div class="etat">'+esc(s.txt)+'</div>'+(s.ev?'<p>'+esc(s.ev.resume)+' ('+esc(jourLisible(s.ev.date))+', '+esc(heure(s.ev.date))+')</p>':'')+'</div>';
+    h+='<div class="card" data-agent="'+a[0]+'" style="cursor:pointer"><h3><span class="dot '+s.cls+'"></span>'+esc(a[1])+'</h3><p>'+esc(a[2])+'</p><div class="etat">'+esc(s.txt)+'</div>'+(s.ev?'<p>'+esc(s.ev.resume)+' ('+esc(jourLisible(s.ev.date))+', '+esc(heure(s.ev.date))+')</p>':'')+'<p class="ouvrir">'+(function(){ var n=etat.demandes.filter(function(d){return agentDe(d)===a[0]&&d.state==="open";}).length; return n?n+" demande"+(n>1?"s":"")+" en cours":"Ouvrir le chat"; })()+' →</p></div>';
   });
   return h+'</div>';
 }
@@ -252,20 +259,20 @@ function vueRecaps(){
   return h;
 }
 
-var TITRES={demander:["Chat","Parle au Chef d'équipe, il répartit le travail et te répond ici."],equipe:["Équipe d'agents","Qui travaille sur quoi, en ce moment."],tickets:["À traiter","Tes décisions et les demandes de fusion à valider."],journal:["Journal","Tout ce que les agents ont fait sur 7 jours."],recaps:["Récaps","Le récap du jour et le récap mensuel de chaque client."],reglages:["Réglages","Connexion au repo des agents."]};
+var TITRES={equipe:["Équipe d'agents","Qui travaille sur quoi, en ce moment."],tickets:["À traiter","Tes décisions et les demandes de fusion à valider."],journal:["Journal","Tout ce que les agents ont fait sur 7 jours."],recaps:["Récaps","Le récap du jour et le récap mensuel de chaque client."],reglages:["Réglages","Connexion au repo des agents."]};
 function appliquerTheme(){ var t=store.get("theme"); if(t==="dark") document.documentElement.setAttribute("data-theme","dark"); else document.documentElement.removeAttribute("data-theme"); }
 function rendre(){
   var v=document.getElementById("vue");
   var cle=(!etat.demo && !store.get("jeton"))?"reglages":etat.onglet;
-  document.getElementById("titre").textContent=TITRES[cle][0]; document.getElementById("sous").textContent=TITRES[cle][1];
+  var ag=cle==="agent"?nomAgent(etat.agent):null; var tt=ag?[ag[1],ag[2]]:(TITRES[cle]||TITRES.equipe); document.getElementById("titre").textContent=tt[0]; document.getElementById("sous").textContent=tt[1];
   if(!etat.demo && !store.get("jeton")){ document.getElementById("nav").innerHTML=""; v.innerHTML=vueReglages(); return; }
-  var onglets=[["equipe","Équipe"],["demander","Chat"],["tickets","À traiter"],["journal","Journal"],["recaps","Récaps"]];
+  var onglets=[["equipe","Équipe"],["tickets","À traiter"],["journal","Journal"],["recaps","Récaps"]];
   var n=etat.tickets.length+etat.fusions.length;
-  document.getElementById("nav").innerHTML=onglets.map(function(o){return '<button data-onglet="'+o[0]+'" class="'+(etat.onglet===o[0]?"on":"")+'">'+o[1]+(o[0]==="tickets"&&n?'<span class="n">'+n+'</span>':'')+'</button>';}).join("");
+  document.getElementById("nav").innerHTML=onglets.map(function(o){return '<button data-onglet="'+o[0]+'" class="'+((etat.onglet===o[0]||(etat.onglet==="agent"&&o[0]==="equipe"))?"on":"")+'">'+o[1]+(o[0]==="tickets"&&n?'<span class="n">'+n+'</span>':'')+'</button>';}).join("");
   var h="";
   if(etat.demo) h+='<div class="banner">Données d\'exemple, inventées pour montrer l\'écran. Rien ici n\'est réel.</div>';
   if(etat.erreur) h+='<div class="banner">'+esc(etat.erreur)+'</div>';
-  h+= etat.onglet==="equipe"?vueEquipe(): etat.onglet==="tickets"?vueTickets(): etat.onglet==="demander"?vueDemander(): etat.onglet==="journal"?vueJournal(): etat.onglet==="reglages"?vueReglages(): vueRecaps();
+  h+= etat.onglet==="equipe"?vueEquipe(): etat.onglet==="tickets"?vueTickets(): etat.onglet==="agent"?vueAgent(): etat.onglet==="journal"?vueJournal(): etat.onglet==="reglages"?vueReglages(): vueRecaps();
   v.innerHTML=h;
 }
 function vueReglages(){
@@ -275,7 +282,8 @@ function vueReglages(){
 document.addEventListener("click",function(e){
   var t=e.target.closest("button,[data-agent]"); if(!t) return;
   if(t.dataset.onglet){ etat.onglet=t.dataset.onglet; rendre(); }
-  else if(t.dataset.agent){ etat.filtreAgent=t.dataset.agent; etat.filtreSite=""; etat.onglet="journal"; rendre(); }
+  else if(t.dataset.agent){ etat.agent=t.dataset.agent; etat.onglet="agent"; rendre(); window.scrollTo(0,0); }
+  else if(t.dataset.journal){ etat.filtreAgent=t.dataset.journal; etat.filtreSite=""; etat.onglet="journal"; rendre(); }
   else if(t.id==="rafraichir"){ charger(); }
   else if(t.id==="theme"){ store.set("theme",store.get("theme")==="dark"?"light":"dark"); appliquerTheme(); }
   else if(t.id==="reglages"){ etat.onglet="reglages"; rendre(); }
@@ -322,7 +330,7 @@ function donneesExemple(){
    {date:il(1500),agent:"rapporteur",site:"aucun",mission:null,etat:"termine",resume:"Récap du jour écrit",lien:null,duree_s:40}
   ];
   etat.tickets=[{number:1,title:"[décision] Site exemple B : quelle adresse garder ?",html_url:"https://github.com/exemple/exemple/issues/1",body:"Site : Site exemple B\nQuestion : quelle est l'adresse officielle du site ?\nConstat : le registre et le code du site ne disent pas la même chose\nA : exemple-b.fr. L'Ouvrier corrige les 13 pages.\nB : www.exemple-b.fr. Le code ne change pas, le registre est corrigé.\nEn attendant : aucun agent ne touche aux adresses de ce site\nRépondre : A ou B en commentaire"}];
-  etat.demandes=[{number:2,state:"open",title:"[demande] exemple",body:"Vérifie que tous les sites ont bien leurs mentions légales",created_at:il(50),comments:1,fil:[{user:{login:"arsnplp"},created_at:il(48),body:"Compris : contrôler la page de mentions légales sur tous les sites actifs\nConfié à : Sentinelle\nSuite : je te donne la liste des sites où il manque quelque chose"}]}];
+  etat.demandes=[{number:2,state:"open",title:"[demande:sentinelle] exemple",body:"Vérifie que tous les sites ont bien leurs mentions légales",created_at:il(50),comments:1,fil:[{user:{login:"arsnplp"},created_at:il(48),body:"[agent:sentinelle]\nCompris : contrôler la page de mentions légales sur tous les sites actifs\nSuite : je te donne la liste des sites où il manque quelque chose"}]}];
   etat.fusions=[{title:"[mission 001] nofollow sur le lien de pied de page",html_url:"https://github.com/exemple/exemple/pull/2",repository_url:"https://api.github.com/repos/exemple/site-exemple-a"}];
   etat.recaps=[{name:jour(n)+".md",path:"x",texte:"Récap du jour (exemple)\n\nFait\n- Site exemple C : article du mois rédigé (Rédacteur)\n- Tous les sites : relevé hebdomadaire (Sentinelle)\n\nEn attente de toi\n- Site exemple B : quelle adresse garder ?\n\nEn échec\n- Site exemple C : article refusé, un chiffre sans source (Relecteur)"}];
   etat.clients=[{name:"site-exemple-c",path:"y",texte:"2026-12 (exemple)\n\nBonjour,\n\nVoici ce que nous avons fait sur votre site ce mois-ci.\n\nCe que nous avons fait\n- Un nouvel article publié sur le blog\n- Trois liens cassés réparés"}];
