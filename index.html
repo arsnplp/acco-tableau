@@ -143,6 +143,20 @@ body.chat-ouvert .banner{margin:12px 16px 0}
 .tactions input{flex:1;min-width:170px}
 .row.hist{align-items:center;cursor:pointer}
 .row.hist button{height:32px;padding:0 13px;font-size:12px}
+.switch{display:inline-flex;max-width:100%;flex-wrap:wrap;border:1px solid var(--border);border-radius:9px;overflow:hidden;background:var(--surface-2);margin-bottom:10px}
+.switch button{height:36px;border:0;border-radius:0;background:none;padding:0 14px;font-size:12px;font-weight:850;color:var(--title)}
+.switch button.on{background:var(--title);color:var(--bg)}
+.row.site{align-items:center;cursor:pointer}
+.row.site:hover .b div{text-decoration:underline}
+.row.site small{color:var(--text);font-size:12px;font-weight:500}
+.row.site .tag{margin:0;flex:none}
+.ini{display:grid;place-items:center;flex:none;width:38px;height:38px;border-radius:10px;background:var(--surface-2);color:var(--title);font-size:12px;font-weight:900}
+.chev{color:var(--muted);font-size:20px;flex:none}
+.infos{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:14px}
+.infos small{display:block;font-size:10px;font-weight:800;text-transform:uppercase;letter-spacing:.14em;color:var(--muted);margin-bottom:3px}
+.infos b{font-size:13px;font-weight:800;color:var(--title);overflow-wrap:anywhere}
+.infos b.nc{color:var(--muted);font-weight:500}
+h3.jour{font-size:11px;font-weight:800;text-transform:uppercase;letter-spacing:.14em;color:var(--muted);margin:18px 0 2px}
 .filtres{display:flex;gap:8px;flex-wrap:wrap;margin-bottom:8px}
 </style>
 </head>
@@ -174,7 +188,7 @@ var store = {
   set: function(k,v){ mem[k]=v; try { localStorage.setItem(k,v); } catch(e){} },
   del: function(k){ delete mem[k]; try { localStorage.removeItem(k); } catch(e){} }
 };
-var etat = { agent:"chef", onglet:"equipe", demo:false, journal:[], tickets:[], historique:[], demandes:[], fusions:[], recaps:[], clients:[], erreur:null, filtreAgent:"", filtreSite:"" };
+var etat = { agent:"chef", onglet:"equipe", demo:false, journal:[], sites:[], journalLong:[], site:"", filtreStatut:"actif", sousTickets:"attente", tickets:[], historique:[], demandes:[], fusions:[], recaps:[], clients:[], erreur:null, filtreAgent:"", filtreSite:"" };
 
 function saisieEnCours(){ var a=document.activeElement; if(a && (a.tagName==="TEXTAREA"||a.tagName==="INPUT") && a.value) return true; var m=document.getElementById("msg"); return !!(m && m.value); }
 function esc(s){ return String(s==null?"":s).replace(/[&<>"']/g,function(c){return {"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c];}); }
@@ -214,8 +228,10 @@ function charger(){
   var pp = gh("/repos/"+REPO+"/pulls?state=open&per_page=50").catch(function(){return [];});
   var pr = gh("/repos/"+REPO+"/contents/journal/recaps");
   var pc = gh("/repos/"+REPO+"/contents/journal/clients");
+  var pg = gh("/repos/"+REPO+"/contents/registre/sites.yaml",{brut:true}).catch(function(){return "";});
   var ph = gh("/repos/"+REPO+"/issues?state=closed&sort=updated&per_page=100").catch(function(){return [];});
-  return Promise.all([pj,pt,pf,pr,pc,pp,ph]).then(function(r){
+  return Promise.all([pj,pt,pf,pr,pc,pp,ph,pg]).then(function(r){
+    etat.sites = lireRegistre(r[7]).sort(function(a,b){return String(a.nom).localeCompare(String(b.nom),"fr");});
     etat.journal = [].concat.apply([],r[0]).sort(function(a,b){return a.date<b.date?1:-1;});
     var tous = (r[1]||[]).filter(function(i){return !i.pull_request;});
     etat.tickets = tous.filter(function(i){return i.state==="open" && !estDemande(i);});
@@ -336,7 +352,9 @@ function carteTicket(t,clos){
   return h;
 }
 function vueTickets(){
-  var h='<h2>Tickets ('+etat.tickets.length+')</h2>';
+  var sw='<div class="switch"><button data-sous="attente" class="'+(etat.sousTickets==="attente"?"on":"")+'">En attente ('+etat.tickets.length+')</button><button data-sous="traites" class="'+(etat.sousTickets==="traites"?"on":"")+'">Traités ('+etat.historique.length+')</button></div>';
+  if(etat.sousTickets==="traites") return sw+vueHistorique();
+  var h=sw+'<h2>Tickets ('+etat.tickets.length+')</h2>';
   if(!etat.tickets.length) h+='<div class="vide">Aucun ticket en attente.</div>';
   etat.tickets.forEach(function(t){ h+=carteTicket(t,false); });
   h+='<h2>Demandes de fusion à valider ('+etat.fusions.length+')</h2>';
@@ -357,6 +375,63 @@ function vueHistorique(){
   });
   return h;
 }
+function lireRegistre(txt){
+  var sites=[],cur=null,dans=false;
+  function val(v){ v=(v||"").trim(); if(v==="null"||v==="~"||v==="") return null; if(v.charAt(0)==='"'){ try{ return JSON.parse(v); }catch(e){ return v.replace(/^"|"$/g,""); } } return v; }
+  (txt||"").split("\n").forEach(function(l){
+    if(/^sites:\s*$/.test(l)){ dans=true; return; }
+    if(/^\S/.test(l)){ if(!/^#/.test(l)) dans=false; return; }
+    if(!dans) return;
+    var m=/^\s*-\s+([a-z_]+):\s*(.*)$/.exec(l); if(m){ cur={}; sites.push(cur); cur[m[1]]=val(m[2]); return; }
+    m=/^\s+([a-z_]+):\s*(.*)$/.exec(l); if(m && cur) cur[m[1]]=val(m[2]);
+  });
+  return sites.filter(function(x){return x.id;});
+}
+function inconnu(v){ return !v || v==="a_confirmer"; }
+function evenementsDe(site){ var vus={}; return etat.journal.concat(etat.journalLong).filter(function(e){ var k=e.date+e.agent+e.etat; if(e.site!==site.id||vus[k]) return false; vus[k]=1; return true; }).sort(function(a,b){return a.date<b.date?1:-1;}); }
+function ticketsDe(site,liste){ var n=(site.nom||"").toLowerCase(); return liste.filter(function(t){ var x=(lireTicket(t).site||"").toLowerCase(); return x && (x.indexOf(n)===0 || x===site.id); }); }
+var STATUTS={actif:["termine","en ligne"],preprod:["en_attente","pré-prod"],en_cours:["en_cours","en cours"],archive:["","archivé"]};
+function vueSites(){
+  var f=etat.filtreStatut, tous=etat.sites;
+  var cpt=function(k){ return tous.filter(function(x){return x.statut===k;}).length; };
+  var h='<div class="switch">'+[["actif","Actifs"],["preprod","Pré-prod"],["en_cours","En cours"],["","Tous"]].map(function(o){ return '<button data-statut="'+o[0]+'" class="'+(f===o[0]?"on":"")+'">'+o[1]+' ('+(o[0]?cpt(o[0]):tous.length)+')</button>'; }).join("")+'</div>';
+  var liste=tous.filter(function(x){return !f||x.statut===f;});
+  if(!tous.length) return h+'<div class="vide">Le registre des sites est vide ou illisible.</div>';
+  if(!liste.length) return h+'<div class="vide">Aucun site dans cette catégorie.</div>';
+  liste.forEach(function(x){
+    var st=STATUTS[x.statut]||["",x.statut||""], n=evenementsDe(x).length, att=ticketsDe(x,etat.tickets).length;
+    h+='<div class="row site" data-site="'+esc(x.id)+'"><span class="ini">'+esc((x.nom||"?").replace(/[^A-Za-zÀ-ÿ ]/g,"").split(" ").filter(Boolean).slice(0,2).map(function(w){return w.charAt(0).toUpperCase();}).join(""))+'</span><div class="b"><div>'+esc(x.nom)+'</div><small>'+(inconnu(x.domaine)?"domaine à confirmer":esc(x.domaine))+(x.commercial?" · "+esc(x.commercial):"")+'</small></div><span class="tag '+st[0]+'">'+esc(st[1])+'</span>'+(att?'<span class="tag en_attente">'+att+' ticket'+(att>1?"s":"")+'</span>':'')+'<span class="chev">›</span></div>';
+  });
+  return h;
+}
+function vueSite(){
+  var x=null; etat.sites.forEach(function(y){ if(y.id===etat.site) x=y; }); if(!x) return vueSites();
+  var st=STATUTS[x.statut]||["",x.statut||""];
+  var h='<div class="opts" style="margin:0 0 14px"><button data-onglet="sites">← Sites</button>'+(inconnu(x.domaine)?'':'<a href="https://'+esc(x.domaine)+'" target="_blank" rel="noopener"><button type="button">Ouvrir le site</button></a>')+(inconnu(x.preprod)?'':'<a href="'+esc(/^https?:/.test(x.preprod)?x.preprod:"https://"+x.preprod)+'" target="_blank" rel="noopener"><button type="button">Pré-prod</button></a>')+(inconnu(x.repo)?'':'<a href="https://github.com/'+esc(x.repo)+'" target="_blank" rel="noopener"><button type="button">Repo</button></a>')+'</div>';
+  var infos=[["Statut",st[1]],["Domaine",x.domaine],["Hébergement",x.hebergement],["Mise en ligne",x.deploiement],["L\'agent peut déployer",x.agent_peut_deployer],["Blog",x.blog],["Offre",x.offre],["Suivi par",x.commercial]];
+  h+='<div class="card"><div class="infos">'+infos.map(function(i){ return '<div><small>'+i[0]+'</small><b class="'+(inconnu(i[1])?"nc":"")+'">'+esc(inconnu(i[1])?"à confirmer":i[1])+'</b></div>'; }).join("")+'</div>'+(x.notes?'<p class="tconstat">'+esc(x.notes)+'</p>':'')+'</div>';
+  var att=ticketsDe(x,etat.tickets);
+  if(att.length){ h+='<h2>Tickets en attente ('+att.length+')</h2>'; att.forEach(function(t){ h+=carteTicket(t,false); }); }
+  var ev=evenementsDe(x), clos=ticketsDe(x,etat.historique);
+  h+='<h2>Ce qui a été fait</h2>';
+  if(etat.longEnCours) h+='<div class="vide">Chargement de l\'historique…</div>';
+  if(!ev.length && !clos.length && !etat.longEnCours) h+='<div class="vide">Les agents n\'ont encore rien fait sur ce site.</div>';
+  var lignes=ev.map(function(e){ return {d:e.date,h:'<div class="row"><time>'+esc(heure(e.date))+'</time><div class="b"><span class="tag">'+esc((nomAgent(e.agent)||[0,e.agent])[1])+'</span><span class="tag '+esc(e.etat)+'">'+esc(String(e.etat).replace("_"," "))+'</span><div>'+esc(e.resume)+(lienSur(e.lien)?' <a href="'+esc(lienSur(e.lien))+'" target="_blank" rel="noopener">ouvrir</a>':'')+'</div></div></div>'}; })
+    .concat(clos.map(function(t){ var o=lireTicket(t), ag=nomAgent(o.agent); return {d:t.closed_at,h:'<div class="row"><time>'+esc(heure(t.closed_at))+'</time><div class="b">'+(ag?'<span class="tag">'+esc(ag[1])+'</span>':'')+'<span class="tag termine">ticket traité</span><div>'+esc(o.titre)+'</div></div><button data-voirh="'+t.number+'" style="height:32px;padding:0 13px;font-size:12px">Voir</button></div>'}; }))
+    .sort(function(a,b){return a.d<b.d?1:-1;});
+  var courant=""; lignes.forEach(function(l){ var j=String(l.d).slice(0,10); if(j!==courant){ courant=j; h+='<h3 class="jour">'+esc(jourLisible(l.d))+'</h3>'; } h+=l.h; });
+  return h;
+}
+function chargerLong(){
+  if(etat.longFait || etat.demo) return; etat.longFait=true; etat.longEnCours=true;
+  gh("/repos/"+REPO+"/contents/journal").then(function(d){
+    var mois=(Array.isArray(d)?d:[]).filter(function(f){return f.type==="dir" && /^\d{4}-\d{2}$/.test(f.name);}).map(function(f){return f.name;}).sort().slice(-6);
+    return Promise.all(mois.map(function(m){ return gh("/repos/"+REPO+"/contents/journal/"+m); }));
+  }).then(function(ds){
+    var fichiers=[].concat.apply([],(ds||[]).map(function(d){return Array.isArray(d)?d:[];})).filter(function(f){return /\.jsonl$/.test(f.name);}).sort(function(a,b){return a.name<b.name?1:-1;}).slice(0,120);
+    return Promise.all(fichiers.map(function(f){ return gh("/repos/"+REPO+"/contents/"+f.path,{brut:true}).then(lireJsonl); }));
+  }).then(function(r){ etat.journalLong=[].concat.apply([],r||[]); }).catch(function(e){ etat.erreur=e.message; etat.longFait=false; }).then(function(){ etat.longEnCours=false; rendre(); });
+}
 function vueJournal(){
   var sites={}; etat.journal.forEach(function(e){sites[e.site]=1;});
   var h='<div class="filtres"><select id="fAgent"><option value="">Tous les agents</option>'+AGENTS.map(function(a){return '<option value="'+a[0]+'"'+(etat.filtreAgent===a[0]?" selected":"")+'>'+esc(a[1])+'</option>';}).join("")+'</select><select id="fSite"><option value="">Tous les sites</option>'+Object.keys(sites).sort().map(function(s){return '<option'+(etat.filtreSite===s?" selected":"")+'>'+esc(s)+'</option>';}).join("")+'</select></div>';
@@ -376,22 +451,22 @@ function vueRecaps(){
   return h;
 }
 
-var TITRES={historique:["Historique","Tous les tickets déjà traités."],equipe:["Équipe d'agents","Qui travaille sur quoi, en ce moment."],tickets:["À traiter","Accepte, choisis ou réponds. L'agent s'occupe du reste."],journal:["Journal","Tout ce que les agents ont fait sur 7 jours."],recaps:["Récaps","Le récap du jour et le récap mensuel de chaque client."],reglages:["Réglages","Connexion au repo des agents."]};
+var TITRES={sites:["Sites","Tous les sites suivis par l'équipe."],historique:["Historique","Tous les tickets déjà traités."],equipe:["Équipe d'agents","Qui travaille sur quoi, en ce moment."],tickets:["À traiter","Accepte, choisis ou réponds. L'agent s'occupe du reste."],journal:["Journal","Tout ce que les agents ont fait sur 7 jours."],recaps:["Récaps","Le récap du jour et le récap mensuel de chaque client."],reglages:["Réglages","Connexion au repo des agents."]};
 function appliquerTheme(){ var t=store.get("theme"); if(t==="dark") document.documentElement.setAttribute("data-theme","dark"); else document.documentElement.removeAttribute("data-theme"); }
 function rendre(){
   var v=document.getElementById("vue");
   var enChat = etat.onglet==="agent" && (etat.demo || !!store.get("jeton"));
   document.body.className = enChat ? "chat-ouvert" : "";
   var cle=(!etat.demo && !store.get("jeton"))?"reglages":etat.onglet;
-  var ag=cle==="agent"?nomAgent(etat.agent):null; var tt=ag?[ag[1],ag[2]]:(TITRES[cle]||TITRES.equipe); document.getElementById("titre").textContent=tt[0]; document.getElementById("sous").textContent=tt[1];
+  var ag=cle==="agent"?nomAgent(etat.agent):null; var tt=ag?[ag[1],ag[2]]:(TITRES[cle]||TITRES.equipe); if(cle==="site"){ etat.sites.forEach(function(y){ if(y.id===etat.site) tt=[y.nom,inconnu(y.domaine)?"Domaine à confirmer":y.domaine]; }); } document.getElementById("titre").textContent=tt[0]; document.getElementById("sous").textContent=tt[1];
   if(!etat.demo && !store.get("jeton")){ document.getElementById("nav").innerHTML=""; v.innerHTML=vueReglages(); return; }
-  var onglets=[["equipe","Équipe"],["tickets","À traiter"],["historique","Historique"],["journal","Journal"],["recaps","Récaps"]];
+  var onglets=[["equipe","Équipe"],["sites","Sites"],["tickets","À traiter"],["journal","Journal"],["recaps","Récaps"]];
   var n=etat.tickets.filter(attendMoi).length+etat.fusions.length;
-  document.getElementById("nav").innerHTML=onglets.map(function(o){return '<button data-onglet="'+o[0]+'" class="'+((etat.onglet===o[0]||(etat.onglet==="agent"&&o[0]==="equipe"))?"on":"")+'">'+o[1]+(o[0]==="tickets"&&n?'<span class="n">'+n+'</span>':'')+'</button>';}).join("");
+  document.getElementById("nav").innerHTML=onglets.map(function(o){return '<button data-onglet="'+o[0]+'" class="'+((etat.onglet===o[0]||(etat.onglet==="agent"&&o[0]==="equipe")||(etat.onglet==="site"&&o[0]==="sites"))?"on":"")+'">'+o[1]+(o[0]==="tickets"&&n?'<span class="n">'+n+'</span>':'')+'</button>';}).join("");
   var h="";
   if(etat.demo) h+='<div class="banner">Données d\'exemple, inventées pour montrer l\'écran. Rien ici n\'est réel.</div>';
   if(etat.erreur) h+='<div class="banner">'+esc(etat.erreur)+'</div>';
-  h+= etat.onglet==="equipe"?vueEquipe(): etat.onglet==="tickets"?vueTickets(): etat.onglet==="historique"?vueHistorique(): etat.onglet==="agent"?vueAgent(): etat.onglet==="journal"?vueJournal(): etat.onglet==="reglages"?vueReglages(): vueRecaps();
+  h+= etat.onglet==="equipe"?vueEquipe(): etat.onglet==="tickets"?vueTickets(): etat.onglet==="sites"?vueSites(): etat.onglet==="site"?vueSite(): etat.onglet==="agent"?vueAgent(): etat.onglet==="journal"?vueJournal(): etat.onglet==="reglages"?vueReglages(): vueRecaps();
   v.innerHTML=h;
   if(enChat){ window.scrollTo(0,document.body.scrollHeight); }
 }
@@ -400,7 +475,7 @@ function vueReglages(){
 }
 
 document.addEventListener("click",function(e){
-  var t=e.target.closest("button,[data-agent]"); if(!t) return;
+  var t=e.target.closest("button,[data-agent],[data-site]"); if(!t) return;
   if(t.dataset.onglet){ etat.onglet=t.dataset.onglet; rendre(); }
   else if(t.dataset.agent){ etat.agent=t.dataset.agent; etat.nouveau=false; etat.onglet="agent"; rendre(); }
   else if(t.dataset.nouveau){ etat.nouveau=true; rendre(); var z=document.getElementById("msg"); if(z) z.focus(); }
@@ -414,6 +489,10 @@ document.addEventListener("click",function(e){
   else if(t.id==="envoyer"){ envoyerDemande(); }
   else if(t.dataset.repondre){ repondreDemande(t.dataset.repondre); }
   else if(t.dataset.voir){ voirTicket(t.dataset.voir); }
+  else if(t.dataset.voirh){ etat.sousTickets="traites"; etat.onglet="tickets"; voirTicket(t.dataset.voirh); window.scrollTo(0,0); }
+  else if(t.dataset.sous){ etat.sousTickets=t.dataset.sous; rendre(); }
+  else if(t.dataset.statut!==undefined && t.closest(".switch")){ etat.filtreStatut=t.dataset.statut; rendre(); }
+  else if(t.dataset.site){ etat.site=t.dataset.site; etat.onglet="site"; chargerLong(); rendre(); window.scrollTo(0,0); }
   else if(t.dataset.ticket){ repondre(t.dataset.ticket,t.dataset.lettre,t); }
   else if(t.dataset.lire){ lire(t.dataset.lire,etat.recaps); }
   else if(t.dataset.client){ lireClient(t.dataset.client); }
@@ -458,6 +537,7 @@ function donneesExemple(){
    {date:il(205),agent:"relecteur",site:"site-exemple-c",mission:null,etat:"echec",resume:"Article refusé : un chiffre sans source",lien:null,duree_s:95},
    {date:il(1500),agent:"rapporteur",site:"aucun",mission:null,etat:"termine",resume:"Récap du jour écrit",lien:null,duree_s:40}
   ];
+  etat.sites=[{id:"site-exemple-a",nom:"Site exemple A",repo:"exemple/site-exemple-a",domaine:"exemple-a.fr",hebergement:"vps",deploiement:"auto",agent_peut_deployer:"oui",blog:"non",offre:"a_confirmer",commercial:"Prénom",statut:"actif",notes:null},{id:"site-exemple-c",nom:"Site exemple C",repo:"exemple/site-exemple-c",domaine:"exemple-c.fr",hebergement:"a_confirmer",deploiement:"a_confirmer",agent_peut_deployer:"a_confirmer",blog:"oui",offre:"a_confirmer",commercial:"Prénom",statut:"actif",notes:"Note d'exemple sur ce site."},{id:"site-exemple-e",nom:"Site exemple E",repo:"a_confirmer",domaine:"a_confirmer",statut:"preprod",commercial:"Prénom"}];
   etat.historique=[{number:8,state:"closed",closed_at:il(4000),comments:0,title:"[proposition] Site exemple D : lien cassé",body:"Agent : sentinelle\nSite : Site exemple D\nProblème : le lien vers la page contact est cassé\nPreuve : pied de page, toutes les pages\nCorrection proposée : corriger l'adresse du lien sur les 6 pages",fil:[{user:{login:"arsnplp"},created_at:il(4100),body:"Accepté"},{user:{login:"arsnplp"},created_at:il(4010),body:"[agent:ouvrier]\nFait : lien corrigé sur 6 pages, demande de fusion validée."}]}];
   etat.tickets=[{number:9,state:"open",comments:0,title:"[proposition] Site exemple A : images sans texte alternatif",html_url:"https://github.com/exemple/exemple/issues/9",body:"Agent : sentinelle\nSite : Site exemple A\nProblème : 12 images n'ont pas de texte alternatif\nPreuve : page d'accueil et page services\nGravité : important\nCorrection proposée : ajouter un texte alternatif descriptif sur les 12 images, sans toucher au reste\nRisque de la correction : aucun"},{number:1,title:"[décision] Site exemple B : quelle adresse garder ?",html_url:"https://github.com/exemple/exemple/issues/1",body:"Agent : sentinelle\nSite : Site exemple B\nQuestion : quelle est l'adresse officielle du site ?\nConstat : le registre et le code du site ne disent pas la même chose\nA : exemple-b.fr. L'Ouvrier corrige les 13 pages.\nB : www.exemple-b.fr. Le code ne change pas, le registre est corrigé.\nEn attendant : aucun agent ne touche aux adresses de ce site\nRépondre : A ou B en commentaire"}];
   etat.demandes=[{number:2,state:"open",title:"[demande:sentinelle] exemple",body:"Vérifie que tous les sites ont bien leurs mentions légales",created_at:il(50),comments:1,fil:[{user:{login:"arsnplp"},created_at:il(48),body:"[agent:sentinelle]\nCompris : contrôler la page de mentions légales sur tous les sites actifs\nSuite : je te donne la liste des sites où il manque quelque chose"}]}];
