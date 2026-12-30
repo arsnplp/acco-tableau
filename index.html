@@ -84,6 +84,44 @@ nav button{font-size:11px}
 .compose{position:sticky;bottom:calc(68px + env(safe-area-inset-bottom));display:flex;gap:8px;align-items:flex-end;background:var(--bg);padding:12px 0;border-top:1px solid var(--border);margin-top:16px}
 .compose textarea{margin:0;min-height:44px}
 .compose button{height:44px}
+body.chat-ouvert{padding-bottom:0}
+body.chat-ouvert .entete,body.chat-ouvert #nav{display:none}
+body.chat-ouvert main{max-width:none;padding:0}
+body.chat-ouvert .banner{margin:12px 16px 0}
+.chat{display:grid;grid-template-columns:260px minmax(0,1fr);min-height:calc(100vh - 62px)}
+.cote{border-right:1px solid var(--border);background:var(--surface-2);padding:14px 10px;position:sticky;top:62px;align-self:start;height:calc(100vh - 62px);overflow:auto}
+.cote p{margin:4px 10px 8px;font-size:10px;font-weight:800;text-transform:uppercase;letter-spacing:.14em;color:var(--muted)}
+.cote button{display:flex;align-items:center;gap:10px;width:100%;height:40px;border:0;background:none;border-radius:var(--radius-sm);padding:0 10px;text-align:left;font-weight:700;color:var(--text-strong)}
+.cote button:hover{background:var(--bg)}
+.cote button.on{background:var(--bg);color:var(--title);font-weight:800;box-shadow:inset 0 0 0 1px var(--border)}
+.conv{min-width:0;display:flex;flex-direction:column}
+.convtete{position:sticky;top:62px;z-index:4;display:flex;align-items:center;gap:8px;padding:10px 16px;background:var(--bg);border-bottom:1px solid var(--border)}
+.convtete button{height:34px;padding:0 13px;font-size:12px}
+.convtete .qui2{display:grid;min-width:0}
+.convtete b{font-size:15px;font-weight:850;letter-spacing:-.3px;color:var(--title)}
+.convtete small{display:flex;align-items:center;gap:6px;font-size:11px;color:var(--text);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.convtete .sp{flex:1}
+.msgs{width:100%;max-width:760px;margin:0 auto;padding:22px 18px 170px;flex:1}
+.m{margin:0 0 22px}
+.m.moi{display:flex;justify-content:flex-end}
+.m.moi .b{max-width:78%;background:var(--surface-2);color:var(--title);border-radius:18px;padding:10px 15px;white-space:pre-wrap;overflow-wrap:anywhere;font-size:14px;line-height:1.5}
+.m .qui{display:flex;align-items:center;gap:8px;font-size:12px;font-weight:800;color:var(--title);margin-bottom:6px}
+.m .qui time{font-weight:500;color:var(--muted);font-size:11px}
+.av{display:grid;place-items:center;width:24px;height:24px;border-radius:99px;background:var(--title);color:var(--bg);font-size:11px;font-weight:900}
+.m .t{white-space:pre-wrap;overflow-wrap:anywhere;font-size:14px;line-height:1.6;color:var(--text-strong);padding-left:32px}
+.etatmsg{text-align:right;font-size:11px;color:var(--muted);margin:-14px 4px 22px}
+.sep{display:flex;align-items:center;gap:12px;margin:26px 0;color:var(--muted);font-size:11px;font-weight:700}
+.sep::before,.sep::after{content:"";flex:1;border-top:1px solid var(--border)}
+.accueil{text-align:center;padding:16vh 10px 0}
+.accueil h2{font-size:clamp(22px,4vw,30px);letter-spacing:-.04em;margin:0 0 8px}
+.accueil p{color:var(--text);font-size:13px;margin:0}
+.saisie{position:fixed;left:260px;right:0;bottom:0;z-index:5;padding:10px 18px calc(12px + env(safe-area-inset-bottom));background:linear-gradient(to top,var(--bg) 72%,transparent)}
+.saisie .boite{max-width:760px;margin:0 auto;display:flex;align-items:flex-end;gap:8px;background:var(--surface);border:1px solid var(--border);border-radius:24px;padding:8px 8px 8px 18px;box-shadow:0 6px 24px rgba(0,0,0,.07)}
+.saisie .boite:focus-within{border-color:var(--text)}
+.saisie textarea{flex:1;margin:0;border:0;padding:8px 0;min-height:36px;max-height:180px;resize:none;background:none;font-size:15px;line-height:1.4}
+.saisie button{width:36px;height:36px;padding:0;flex:none;font-size:17px;line-height:1}
+.saisie small{display:block;text-align:center;color:var(--muted);font-size:10px;margin-top:6px}
+@media(max-width:820px){.chat{grid-template-columns:minmax(0,1fr)}.cote{display:none}.saisie{left:0}.convtete button[data-nouveau]{padding:0 10px}.saisie small{display:none}}
 .filtres{display:flex;gap:8px;flex-wrap:wrap;margin-bottom:8px}
 </style>
 </head>
@@ -173,29 +211,38 @@ function estDemande(i){ return /^\[demande(:[a-z-]+)?\]/i.test(i.title||""); }
 function agentDe(i){ var m=/^\[demande:([a-z-]+)\]/i.exec(i.title||""); return m?m[1].toLowerCase():"chef"; }
 function nomAgent(id){ for(var k=0;k<AGENTS.length;k++){ if(AGENTS[k][0]===id) return AGENTS[k]; } return null; }
 function bulle(qui,quand,texte,moi){ return '<div class="bulle'+(moi?" moi":"")+'"><small>'+esc(qui)+(quand?", "+esc(jourLisible(quand))+" "+esc(heure(quand)):"")+'</small><pre>'+esc(texte)+'</pre></div>'; }
+function filsDe(id){ return etat.demandes.filter(function(d){return agentDe(d)===id;}).slice().sort(function(x,y){return x.created_at<y.created_at?-1:1;}); }
+function msgMoi(texte){ return '<div class="m moi"><div class="b">'+esc(texte)+'</div></div>'; }
+function msgAgent(nom,quand,texte){ return '<div class="m"><div class="qui"><span class="av">'+esc(nom.charAt(0))+'</span>'+esc(nom)+'<time>'+esc(jourLisible(quand))+' '+esc(heure(quand))+'</time></div><div class="t">'+esc(texte)+'</div></div>'; }
 function vueAgent(){
   var a=nomAgent(etat.agent); if(!a) return vueEquipe();
-  var s=etatAgent(a[0]);
-  var h='<div class="opts" style="margin:0 0 14px"><button data-onglet="equipe">← Équipe</button><button data-journal="'+a[0]+'">Voir son journal</button></div>';
-  h+='<div class="card"><h3><span class="dot '+s.cls+'"></span>'+esc(s.txt)+'</h3>'+(s.ev?'<p>'+esc(s.ev.resume)+' ('+esc(jourLisible(s.ev.date))+', '+esc(heure(s.ev.date))+')</p>':'')+'</div>';
-  var fils=etat.demandes.filter(function(d){return agentDe(d)===a[0];}).slice().reverse();
-  h+='<h2>Chat avec '+esc(a[1])+'</h2>';
-  if(!fils.length) h+='<div class="vide">Aucun message pour l\'instant. Écris ta première demande en bas de l\'écran.</div>';
-  fils.forEach(function(d){
+  var st=etatAgent(a[0]);
+  var h='<div class="chat"><aside class="cote"><p>Agents</p>';
+  AGENTS.forEach(function(x){ var e=etatAgent(x[0]); h+='<button data-agent="'+x[0]+'" class="'+(x[0]===a[0]?"on":"")+'"><span class="dot '+e.cls+'"></span>'+esc(x[1])+'</button>'; });
+  h+='</aside><section class="conv"><div class="convtete"><button data-onglet="equipe" aria-label="Retour à l\'équipe">←</button><div class="qui2"><b>'+esc(a[1])+'</b><small><span class="dot '+st.cls+'"></span>'+esc(st.txt)+'</small></div><span class="sp"></span><button data-nouveau="1">Nouveau sujet</button><button data-journal="'+a[0]+'">Journal</button></div><div class="msgs">';
+  var fils=filsDe(a[0]);
+  if(!fils.length) h+='<div class="accueil"><h2>Que veux-tu demander à '+esc(a[1])+' ?</h2><p>'+esc(a[2])+'.</p></div>';
+  fils.forEach(function(d,n){
     var fil=d.fil||[], ouverte=d.state==="open";
-    var st=!ouverte?["termine","terminée"]:(fil.length?["en_cours","en cours"]:["en_attente","envoyée, pas encore lue"]);
-    h+='<div class="fil">'+bulle("Toi",d.created_at,d.body||d.title,true);
-    fil.forEach(function(c){ var m=/^\[agent:([a-z-]+)\][ \t]*\n?/i.exec(c.body||""); var n=m?nomAgent(m[1].toLowerCase()):null; h+=bulle(m?(n?n[1]:m[1]):"Toi",c.created_at,m?(c.body||"").slice(m[0].length):c.body,!m); });
-    h+='<div class="suite"><span class="tag '+st[0]+'">'+st[1]+'</span>'+(ouverte&&fil.length?'<input data-rep="'+d.number+'" placeholder="Répondre dans ce fil"><button data-repondre="'+d.number+'">Envoyer</button>':'')+'</div></div>';
+    if(n>0) h+='<div class="sep"><span>Nouveau sujet, '+esc(jourLisible(d.created_at))+'</span></div>';
+    h+=msgMoi(d.body||d.title);
+    fil.forEach(function(c){ var m=/^\[agent:([a-z-]+)\][ \t]*\n?/i.exec(c.body||""); var x=m?nomAgent(m[1].toLowerCase()):null; h+= m ? msgAgent(x?x[1]:m[1],c.created_at,(c.body||"").slice(m[0].length)) : msgMoi(c.body); });
+    var dernierMoi = !fil.length || !/^\[agent:/i.test(fil[fil.length-1].body||"");
+    if(!ouverte) h+='<div class="etatmsg">Sujet terminé</div>';
+    else if(dernierMoi) h+='<div class="etatmsg">Envoyé, pas encore lu</div>';
   });
-  h+='<div class="compose"><textarea id="msg" rows="1" placeholder="Écris à '+esc(a[1])+'"></textarea><button class="pri" id="envoyer">Envoyer</button></div>';
+  if(etat.nouveau && fils.length) h+='<div class="sep"><span>Nouveau sujet</span></div>';
+  h+='</div></section></div><div class="saisie"><div class="boite"><textarea id="msg" rows="1" placeholder="Écris à '+esc(a[1])+'"></textarea><button class="pri" id="envoyer" aria-label="Envoyer">↑</button></div><small>Entrée pour envoyer, Maj + Entrée pour aller à la ligne.</small></div>';
   return h;
 }
 function envoyerDemande(){
   var t=(document.getElementById("msg").value||"").trim(); if(!t) return;
-  if(etat.demo){ etat.erreur="Mode exemple : la demande n'a pas été envoyée."; rendre(); return; }
-  var titre="[demande:"+etat.agent+"] "+t.replace(/\s+/g," ").slice(0,70);
-  gh("/repos/"+REPO+"/issues",{methode:"POST",corps:{title:titre,body:t}}).then(function(){ return charger(); }).then(function(){ window.scrollTo(0,document.body.scrollHeight); }).catch(function(e){ etat.erreur=e.message; rendre(); });
+  if(etat.demo){ etat.erreur="Mode exemple : le message n'a pas été envoyé."; rendre(); return; }
+  var fils=filsDe(etat.agent), dernier=fils[fils.length-1], p;
+  if(dernier && dernier.state==="open" && !etat.nouveau) p=gh("/repos/"+REPO+"/issues/"+dernier.number+"/comments",{methode:"POST",corps:{body:t}});
+  else p=gh("/repos/"+REPO+"/issues",{methode:"POST",corps:{title:"[demande:"+etat.agent+"] "+t.replace(/\s+/g," ").slice(0,70),body:t}});
+  document.getElementById("envoyer").disabled=true;
+  p.then(function(){ etat.nouveau=false; etat.demandes.forEach(function(d){ d.fil=null; d.updated_at=""; }); return charger(); }).catch(function(e){ etat.erreur=e.message; rendre(); });
 }
 function repondreDemande(num){
   var c=document.querySelector('input[data-rep="'+num+'"]'); var t=c?(c.value||"").trim():""; if(!t) return;
@@ -263,6 +310,8 @@ var TITRES={equipe:["Équipe d'agents","Qui travaille sur quoi, en ce moment."],
 function appliquerTheme(){ var t=store.get("theme"); if(t==="dark") document.documentElement.setAttribute("data-theme","dark"); else document.documentElement.removeAttribute("data-theme"); }
 function rendre(){
   var v=document.getElementById("vue");
+  var enChat = etat.onglet==="agent" && (etat.demo || !!store.get("jeton"));
+  document.body.className = enChat ? "chat-ouvert" : "";
   var cle=(!etat.demo && !store.get("jeton"))?"reglages":etat.onglet;
   var ag=cle==="agent"?nomAgent(etat.agent):null; var tt=ag?[ag[1],ag[2]]:(TITRES[cle]||TITRES.equipe); document.getElementById("titre").textContent=tt[0]; document.getElementById("sous").textContent=tt[1];
   if(!etat.demo && !store.get("jeton")){ document.getElementById("nav").innerHTML=""; v.innerHTML=vueReglages(); return; }
@@ -274,6 +323,7 @@ function rendre(){
   if(etat.erreur) h+='<div class="banner">'+esc(etat.erreur)+'</div>';
   h+= etat.onglet==="equipe"?vueEquipe(): etat.onglet==="tickets"?vueTickets(): etat.onglet==="agent"?vueAgent(): etat.onglet==="journal"?vueJournal(): etat.onglet==="reglages"?vueReglages(): vueRecaps();
   v.innerHTML=h;
+  if(enChat){ window.scrollTo(0,document.body.scrollHeight); }
 }
 function vueReglages(){
   return '<div class="setup"><h2>Connexion à GitHub</h2><p>Cette page lit le repo privé <b>'+esc(REPO)+'</b> avec un jeton que tu crées toi-même. Il reste dans ce navigateur, sur cet appareil.</p><ol><li>GitHub, Settings, Developer settings, Fine-grained tokens, Generate new token.</li><li>Repository access : All repositories (pour voir les demandes de fusion de tous les sites).</li><li>Permissions : Contents en lecture, Pull requests en lecture, Issues en lecture et écriture.</li><li>Colle le jeton ci-dessous.</li></ol><input id="jeton" type="password" autocomplete="off" placeholder="Jeton GitHub"><div class="opts"><button class="pri" id="enregistrer">Enregistrer</button><button id="demo">Voir avec des données d\'exemple</button>'+(store.get("jeton")?'<button id="oublier">Oublier le jeton</button>':'')+'</div></div>';
@@ -282,7 +332,8 @@ function vueReglages(){
 document.addEventListener("click",function(e){
   var t=e.target.closest("button,[data-agent]"); if(!t) return;
   if(t.dataset.onglet){ etat.onglet=t.dataset.onglet; rendre(); }
-  else if(t.dataset.agent){ etat.agent=t.dataset.agent; etat.onglet="agent"; rendre(); window.scrollTo(0,0); }
+  else if(t.dataset.agent){ etat.agent=t.dataset.agent; etat.nouveau=false; etat.onglet="agent"; rendre(); }
+  else if(t.dataset.nouveau){ etat.nouveau=true; rendre(); var z=document.getElementById("msg"); if(z) z.focus(); }
   else if(t.dataset.journal){ etat.filtreAgent=t.dataset.journal; etat.filtreSite=""; etat.onglet="journal"; rendre(); }
   else if(t.id==="rafraichir"){ charger(); }
   else if(t.id==="theme"){ store.set("theme",store.get("theme")==="dark"?"light":"dark"); appliquerTheme(); }
@@ -296,6 +347,8 @@ document.addEventListener("click",function(e){
   else if(t.dataset.lire){ lire(t.dataset.lire,etat.recaps); }
   else if(t.dataset.client){ lireClient(t.dataset.client); }
 });
+document.addEventListener("keydown",function(e){ if(e.target.id==="msg" && e.target.tagName==="TEXTAREA" && e.key==="Enter" && !e.shiftKey && !e.isComposing){ e.preventDefault(); envoyerDemande(); } });
+document.addEventListener("input",function(e){ if(e.target.id==="msg" && e.target.tagName==="TEXTAREA"){ e.target.style.height="auto"; e.target.style.height=Math.min(e.target.scrollHeight,180)+"px"; } });
 document.addEventListener("change",function(e){
   if(e.target.id==="fAgent"){ etat.filtreAgent=e.target.value; rendre(); }
   if(e.target.id==="fSite"){ etat.filtreSite=e.target.value; rendre(); }
