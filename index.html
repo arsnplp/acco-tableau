@@ -75,6 +75,15 @@ textarea:hover,textarea:focus{border-color:var(--text)}
 .bulle small{font-size:10px;font-weight:800;text-transform:uppercase;letter-spacing:.1em;color:var(--muted)}
 .bulle pre{margin-top:4px}
 nav button{font-size:11px}
+@media(min-width:700px){nav button{font-size:14px}}
+.parler{margin-bottom:14px;border-color:var(--title)}
+.fil{padding:6px 0 16px;border-bottom:1px solid var(--border);margin-bottom:10px}
+.suite{display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin-top:10px}
+.suite input{flex:1;min-width:150px}
+.suite .tag{margin:0}
+.compose{position:sticky;bottom:calc(68px + env(safe-area-inset-bottom));display:flex;gap:8px;align-items:flex-end;background:var(--bg);padding:12px 0;border-top:1px solid var(--border);margin-top:16px}
+.compose textarea{margin:0;min-height:44px}
+.compose button{height:44px}
 .filtres{display:flex;gap:8px;flex-wrap:wrap;margin-bottom:8px}
 </style>
 </head>
@@ -142,16 +151,17 @@ function charger(){
   var jours=[]; for(var i=0;i<7;i++){ var d=new Date(); d.setDate(d.getDate()-i); jours.push(jour(d)); }
   var pj = Promise.all(jours.map(function(j){ return gh("/repos/"+REPO+"/contents/journal/"+j.slice(0,7)+"/"+j+".jsonl",{brut:true}).then(lireJsonl); }));
   var pt = gh("/repos/"+REPO+"/issues?state=all&sort=updated&per_page=60");
-  var pf = gh("/search/issues?q="+encodeURIComponent("is:pr is:open user:arsnplp")+"&per_page=50");
+  var pf = gh("/search/issues?q="+encodeURIComponent("is:pr is:open user:arsnplp")+"&per_page=50").catch(function(){return null;});
+  var pp = gh("/repos/"+REPO+"/pulls?state=open&per_page=50").catch(function(){return [];});
   var pr = gh("/repos/"+REPO+"/contents/journal/recaps");
   var pc = gh("/repos/"+REPO+"/contents/journal/clients");
-  return Promise.all([pj,pt,pf,pr,pc]).then(function(r){
+  return Promise.all([pj,pt,pf,pr,pc,pp]).then(function(r){
     etat.journal = [].concat.apply([],r[0]).sort(function(a,b){return a.date<b.date?1:-1;});
     var tous = (r[1]||[]).filter(function(i){return !i.pull_request;});
     etat.tickets = tous.filter(function(i){return i.state==="open" && !estDemande(i);});
     var anciennes = {}; etat.demandes.forEach(function(d){ anciennes[d.number]=d; });
     etat.demandes = tous.filter(estDemande).slice(0,12).map(function(d){ var a=anciennes[d.number]; if(a && a.updated_at===d.updated_at) d.fil=a.fil; return d; });
-    etat.fusions = (r[2] && r[2].items) || [];
+    var vus={}; etat.fusions = ((r[5]||[]).map(function(p){ return {title:p.title,html_url:p.html_url,repository_url:"/"+REPO.split("/")[1]}; })).concat((r[2] && r[2].items) || []).filter(function(p){ if(vus[p.html_url]) return false; vus[p.html_url]=1; return true; });
     etat.recaps = (Array.isArray(r[3])?r[3]:[]).filter(function(f){return /\.md$/.test(f.name);}).sort(function(a,b){return a.name<b.name?1:-1;});
     etat.clients = (Array.isArray(r[4])?r[4]:[]).filter(function(f){return f.type==="dir";});
     document.getElementById("maj").textContent = "à jour à "+heure(new Date().toISOString());
@@ -162,24 +172,23 @@ function charger(){
 function estDemande(i){ return /^\[demande\]/i.test(i.title||""); }
 function bulle(qui,quand,texte,moi){ return '<div class="bulle'+(moi?" moi":"")+'"><small>'+esc(qui)+(quand?", "+esc(jourLisible(quand))+" "+esc(heure(quand)):"")+'</small><pre>'+esc(texte)+'</pre></div>'; }
 function vueDemander(){
-  var h='<div class="card"><h3>Nouvelle demande</h3><p>Écris comme tu parlerais. Le Chef d\'équipe la confie aux bons agents et te répond ici.</p><textarea id="msg" rows="4" placeholder="Exemple : vérifie que tous les sites ont bien leurs mentions légales"></textarea><div class="opts"><button class="pri" id="envoyer">Envoyer</button></div></div>';
-  h+='<h2>Tes demandes</h2>';
-  if(!etat.demandes.length) h+='<div class="vide">Aucune demande pour l\'instant.</div>';
-  etat.demandes.forEach(function(d){
+  var h='';
+  if(!etat.demandes.length) h+='<div class="vide">Aucun message pour l\'instant. Écris ta première demande en bas de l\'écran.</div>';
+  etat.demandes.slice().reverse().forEach(function(d){
     var fil=d.fil||[], ouverte=d.state==="open";
     var st=!ouverte?["termine","terminée"]:(fil.length?["en_cours","en cours"]:["en_attente","envoyée, pas encore lue"]);
-    h+='<div class="card" style="margin-top:10px"><span class="tag '+st[0]+'">'+st[1]+'</span>'+bulle("Toi",d.created_at,d.body||d.title,true);
+    h+='<div class="fil">'+bulle("Toi",d.created_at,d.body||d.title,true);
     fil.forEach(function(c){ var moi=c.user&&c.user.login==="arsnplp"&&!/^(Compris|Fait|Confié)/.test(c.body||""); h+=bulle(moi?"Toi":"Chef d\'équipe",c.created_at,c.body,moi); });
-    if(ouverte) h+='<div class="opts"><input data-rep="'+d.number+'" placeholder="Répondre" style="flex:1;min-width:160px"><button data-repondre="'+d.number+'">Envoyer</button></div>';
-    h+='</div>';
+    h+='<div class="suite"><span class="tag '+st[0]+'">'+st[1]+'</span>'+(ouverte&&fil.length?'<input data-rep="'+d.number+'" placeholder="Répondre dans ce fil"><button data-repondre="'+d.number+'">Envoyer</button>':'')+'</div></div>';
   });
+  h+='<div class="compose"><textarea id="msg" rows="1" placeholder="Écris au Chef d\'équipe"></textarea><button class="pri" id="envoyer">Envoyer</button></div>';
   return h;
 }
 function envoyerDemande(){
   var t=(document.getElementById("msg").value||"").trim(); if(!t) return;
   if(etat.demo){ etat.erreur="Mode exemple : la demande n'a pas été envoyée."; rendre(); return; }
   var titre="[demande] "+t.replace(/\s+/g," ").slice(0,70);
-  gh("/repos/"+REPO+"/issues",{methode:"POST",corps:{title:titre,body:t}}).then(function(){ etat.erreur="Demande envoyée."; return charger(); }).catch(function(e){ etat.erreur=e.message; rendre(); });
+  gh("/repos/"+REPO+"/issues",{methode:"POST",corps:{title:titre,body:t}}).then(function(){ etat.onglet="demander"; return charger(); }).then(function(){ window.scrollTo(0,document.body.scrollHeight); }).catch(function(e){ etat.erreur=e.message; rendre(); });
 }
 function repondreDemande(num){
   var c=document.querySelector('input[data-rep="'+num+'"]'); var t=c?(c.value||"").trim():""; if(!t) return;
@@ -200,7 +209,7 @@ function ligne(ev){
 }
 
 function vueEquipe(){
-  var h='<div class="grid">';
+  var h='<div class="card parler"><h3>Parler au Chef d\'équipe</h3><p>Une demande, une question : il la confie aux bons agents et te répond.</p><div class="opts"><input id="msg" placeholder="Écris ta demande ici" style="flex:1;min-width:180px"><button class="pri" id="envoyer">Envoyer</button><button data-onglet="demander">Voir le chat</button></div></div><div class="grid">';
   AGENTS.forEach(function(a){
     var s=etatAgent(a[0]);
     h+='<div class="card" data-agent="'+a[0]+'" style="cursor:pointer"><h3><span class="dot '+s.cls+'"></span>'+esc(a[1])+'</h3><p>'+esc(a[2])+'</p><div class="etat">'+esc(s.txt)+'</div>'+(s.ev?'<p>'+esc(s.ev.resume)+' ('+esc(jourLisible(s.ev.date))+', '+esc(heure(s.ev.date))+')</p>':'')+'</div>';
@@ -243,14 +252,14 @@ function vueRecaps(){
   return h;
 }
 
-var TITRES={demander:["Demander","Un seul endroit pour toutes tes demandes à l'équipe."],equipe:["Équipe d'agents","Qui travaille sur quoi, en ce moment."],tickets:["À traiter","Tes décisions et les demandes de fusion à valider."],journal:["Journal","Tout ce que les agents ont fait sur 7 jours."],recaps:["Récaps","Le récap du jour et le récap mensuel de chaque client."],reglages:["Réglages","Connexion au repo des agents."]};
+var TITRES={demander:["Chat","Parle au Chef d'équipe, il répartit le travail et te répond ici."],equipe:["Équipe d'agents","Qui travaille sur quoi, en ce moment."],tickets:["À traiter","Tes décisions et les demandes de fusion à valider."],journal:["Journal","Tout ce que les agents ont fait sur 7 jours."],recaps:["Récaps","Le récap du jour et le récap mensuel de chaque client."],reglages:["Réglages","Connexion au repo des agents."]};
 function appliquerTheme(){ var t=store.get("theme"); if(t==="dark") document.documentElement.setAttribute("data-theme","dark"); else document.documentElement.removeAttribute("data-theme"); }
 function rendre(){
   var v=document.getElementById("vue");
   var cle=(!etat.demo && !store.get("jeton"))?"reglages":etat.onglet;
   document.getElementById("titre").textContent=TITRES[cle][0]; document.getElementById("sous").textContent=TITRES[cle][1];
   if(!etat.demo && !store.get("jeton")){ document.getElementById("nav").innerHTML=""; v.innerHTML=vueReglages(); return; }
-  var onglets=[["equipe","Équipe"],["demander","Demander"],["tickets","À traiter"],["journal","Journal"],["recaps","Récaps"]];
+  var onglets=[["equipe","Équipe"],["demander","Chat"],["tickets","À traiter"],["journal","Journal"],["recaps","Récaps"]];
   var n=etat.tickets.length+etat.fusions.length;
   document.getElementById("nav").innerHTML=onglets.map(function(o){return '<button data-onglet="'+o[0]+'" class="'+(etat.onglet===o[0]?"on":"")+'">'+o[1]+(o[0]==="tickets"&&n?'<span class="n">'+n+'</span>':'')+'</button>';}).join("");
   var h="";
