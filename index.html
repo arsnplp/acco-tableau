@@ -227,9 +227,11 @@ function gh(chemin, opt){
     if(r.status===404) return null;
     if(r.status===401) throw new Error("Jeton refusé par GitHub. Vérifie-le dans les réglages.");
     if(!r.ok) throw new Error("GitHub a répondu "+r.status+" sur "+chemin.split("?")[0]);
-    return opt.brut ? r.text() : r.json();
+    return opt.brut ? r.text() : r.json().then(nettoyer);
   });
 }
+function sansSignature(t){ return typeof t==="string" ? t.replace(/\s*\n-{3,}\s*\n_?Generated (?:by|with) \[Claude Code\][^\n]*_?\s*$/i,"").replace(/\s*\n🤖 Generated with \[Claude Code\][^\n]*(\nhttps:\/\/claude\.ai\/code\/[^\n]*)?\s*$/i,"") : t; }
+function nettoyer(d){ if(Array.isArray(d)) d.forEach(nettoyer); else if(d && typeof d==="object"){ if(typeof d.body==="string") d.body=sansSignature(sansSignature(d.body)); if(Array.isArray(d.items)) d.items.forEach(nettoyer); } return d; }
 function lireJsonl(txt){
   var out=[]; (txt||"").split("\n").forEach(function(l){ l=l.trim(); if(!l) return; try{ var o=JSON.parse(l); if(o && o.agent && o.date) out.push(o);}catch(e){} });
   return out;
