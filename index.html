@@ -297,7 +297,7 @@ function charger(){
     etat.historique = ((r[6]||[]).filter(function(i){return !i.pull_request && !estDemande(i);})).sort(function(x,y){return x.closed_at<y.closed_at?1:-1;});
     etat.historique.forEach(function(t){ if(vusH[t.number]){ t.ouvert=true; t.fil=vusH[t.number]; } });
     var anciennes = {}; etat.demandes.forEach(function(d){ anciennes[d.number]=d; });
-    etat.demandes = tous.filter(estDemande).slice(0,12).map(function(d){ var a=anciennes[d.number]; if(a && a.updated_at===d.updated_at) d.fil=a.fil; return d; });
+    etat.demandes = tous.filter(function(i){return estDemande(i)&&!estValidation(i);}).slice(0,12).map(function(d){ var a=anciennes[d.number]; if(a && a.updated_at===d.updated_at) d.fil=a.fil; return d; });
     var vus={}; etat.fusions = ((r[5]||[]).map(function(p){ return {title:p.title,html_url:p.html_url,repository_url:"/"+REPO.split("/")[1]}; })).concat((r[2] && r[2].items) || []).filter(function(p){ if(vus[p.html_url]) return false; vus[p.html_url]=1; return true; });
     var suivis={}; suivis[REPO.toLowerCase()]=1; etat.sites.forEach(function(x){ if(!inconnu(x.repo)) suivis[String(x.repo).toLowerCase()]=1; });
     var dejaF=faits(); etat.fusions = etat.fusions.filter(function(p){ var k=infosPr(p); return k && suivis[(k.o+"/"+k.r).toLowerCase()] && !dejaF["pr:"+p.html_url]; });
@@ -309,7 +309,9 @@ function charger(){
   }).catch(function(e){ etat.erreur=e.message; }).then(rendre);
 }
 
-function estDemande(i){ return /^\[demande(:[a-z-]+)?\]/i.test(i.title||""); }
+function estDemande(i){ return /^\[(demande(:[a-z-]+)?|validation)\]/i.test(i.title||""); }
+function estValidation(i){ return /^\[validation\]/i.test(i.title||""); }
+function deposerDecision(p,k,url,oui){ return gh("/repos/"+REPO+"/issues",{methode:"POST",corps:{title:"[validation] "+(oui?"Validé":"Refusé")+" : "+titrePr(p.title),body:"Décision : "+(oui?"Validé":"Refusé")+"\nLien : "+url+"\nDépôt : "+k.o+"/"+k.r+"\nNuméro : "+k.n}}); }
 function agentDe(i){ var m=/^\[demande:([a-z-]+)\]/i.exec(i.title||""); return m?m[1].toLowerCase():"chef"; }
 function nomAgent(id){ for(var k=0;k<AGENTS.length;k++){ if(AGENTS[k][0]===id) return AGENTS[k]; } return null; }
 function bulle(qui,quand,texte,moi){ return '<div class="bulle'+(moi?" moi":"")+'"><small>'+esc(qui)+(quand?", "+esc(jourLisible(quand))+" "+esc(heure(quand)):"")+'</small><pre>'+esc(texte)+'</pre></div>'; }
@@ -534,7 +536,7 @@ function executer(){
   var p=null; etat.fusions.forEach(function(x){ if(x.html_url===a.id) p=x; }); var k=p&&infosPr(p); if(!k){ rate("Modification introuvable."); return; }
   var refus="Tu ne peux pas "+(a.sens==="droite"?"valider":"refuser")+" depuis l'appli pour l'instant : ton accès est en lecture seule. Ouvre « Voir le détail » pour le faire sur GitHub.";
   var appel=a.sens==="droite" ? gh("/repos/"+k.o+"/"+k.r+"/pulls/"+k.n+"/merge",{methode:"PUT",corps:{merge_method:"merge"}}) : gh("/repos/"+k.o+"/"+k.r+"/pulls/"+k.n,{methode:"PATCH",corps:{state:"closed"}});
-  appel.then(function(r){ if(r===null) throw new Error(refus); noterFait(cle); delete etat.prs[a.id]; return charger(); }).then(function(){ delete etat.sortis[cle]; rendre(); }).catch(function(e){ rate(/403|405|409|422/.test(e.message)?refus:e.message); });
+  appel.then(function(r){ if(r===null) throw new Error(refus); noterFait(cle); delete etat.prs[a.id]; return charger(); }).then(function(){ delete etat.sortis[cle]; rendre(); }).catch(function(e){ if(!/403|404|lecture seule/.test(e.message)){ rate(/405|409|422/.test(e.message)?"Cette modification ne peut pas être fusionnée telle quelle. Ouvre « Voir le détail ».":e.message); return; } deposerDecision(p,k,a.id,a.sens==="droite").then(function(){ noterFait(cle); etat.info=(a.sens==="droite"?"Validé. L'agent met en ligne à son prochain passage.":"Refusé. L'agent retire sa proposition à son prochain passage."); return charger(); }).then(function(){ delete etat.sortis[cle]; rendre(); }).catch(function(e2){ rate(e2.message); }); });
 }
 (function(){
   var g=null;
@@ -568,7 +570,7 @@ function fusionner(url,bouton){
   gh("/repos/"+k.o+"/"+k.r+"/pulls/"+k.n+"/merge",{methode:"PUT",corps:{merge_method:"merge"}}).then(function(r){
     if(r===null) throw new Error("Tu ne peux pas valider depuis l'appli pour l'instant. Clique sur « Voir le détail », puis sur le bouton vert « Merge pull request ».");
     noterFait("pr:"+url); delete etat.prs[url]; etat.info="Validé : "+titrePr(p.title); return charger();
-  }).catch(function(e){ etat.erreur=/403|405|409/.test(e.message)?"Tu ne peux pas valider depuis l'appli pour l'instant. Clique sur « Voir le détail », puis sur le bouton vert « Merge pull request ».":e.message; rendre(); });
+  }).catch(function(e){ if(!/403|404|ne peux pas valider/.test(e.message)){ etat.erreur=e.message; rendre(); return; } deposerDecision(p,k,url,true).then(function(){ noterFait("pr:"+url); etat.info="Validé. L'agent met en ligne à son prochain passage."; return charger(); }).catch(function(e2){ etat.erreur=e2.message; rendre(); }); });
 }
 function vueHistorique(){
   var h='<h2>Tickets traités ('+etat.historique.length+')</h2>';
