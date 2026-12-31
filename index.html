@@ -414,7 +414,16 @@ function lireTicket(t){
   return o;
 }
 function reponseDe(t){ var f=t.fil||[]; for(var k=f.length-1;k>=0;k--){ if(!/^\[agent:/i.test(f[k].body||"")) return f[k].body; } return null; }
-function attendMoi(t){ var f=t.fil||[]; if(!f.length) return true; var d=f[f.length-1].body||""; return /^\[agent:/i.test(d) && !/^\[agent:[^\]]+\]\s*Fait\s*:/i.test(d); }
+function attendMoi(t){
+  var f=t.fil||[]; if(!f.length) return true;
+  var d=sansSignature(f[f.length-1].body||"");
+  if(!/^\[agent:/i.test(d)) return false;
+  if(/^\[agent:[^\]]+\]\s*Fait\s*:/i.test(d)) return false;
+  var jaiRepondu=f.some(function(c){ return !/^\[agent:/i.test(c.body||""); });
+  if(!jaiRepondu) return true;
+  var lignes=d.split("\n").filter(function(l){ return !/^\s*>/.test(l); });
+  return lignes.some(function(l){ return /^\s*Question\s*:/i.test(l) || /\?\s*$/.test(l.trim()); });
+}
 function filTicket(t){
   var h="", f=(t.fil||[]), dernierMoi=-1; f.forEach(function(c,k){ if(!/^\[agent:/i.test(c.body||"")) dernierMoi=k; });
   f.forEach(function(c,k){ if(t.state==="open" && !/^\[agent:/i.test(c.body||"") && k<=dernierMoi && !f.slice(k+1).some(function(x){return /^\[agent:/i.test(x.body||"");})) return; var m=/^\[agent:([a-z-]+)\][ \t]*\n?/i.exec(c.body||""); var x=m?nomAgent(m[1].toLowerCase()):null; h+= m ? msgAgent(x?x[1]:m[1],c.created_at,(c.body||"").slice(m[0].length)) : msgMoi(c.body); });
