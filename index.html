@@ -154,6 +154,7 @@ article[data-glisse][data-sens="gauche"]::after{content:"Refuser";right:14px;bac
 #toast button{height:32px;padding:0 14px;font-size:12px;background:#fff;color:#090909;border-color:#fff;flex:none}
 @keyframes monte{to{transform:translate(-50%,0)}}
 @media(hover:hover) and (pointer:fine){.astuce{display:none}}
+.row small.sous{display:block;font-size:12px;font-weight:500;color:var(--text);margin-top:3px;line-height:1.45}
 .objs{display:grid;gap:10px;grid-template-columns:repeat(auto-fill,minmax(280px,1fr))}
 .obj{border:1px solid var(--border);border-radius:var(--radius);padding:13px 15px;background:var(--surface)}
 .obj b{display:block;font-size:14px;font-weight:850;letter-spacing:-.2px;color:var(--title);line-height:1.35;margin-top:2px}
@@ -232,7 +233,7 @@ var store = {
   set: function(k,v){ mem[k]=v; try { localStorage.setItem(k,v); } catch(e){} },
   del: function(k){ delete mem[k]; try { localStorage.removeItem(k); } catch(e){} }
 };
-var etat = { agent:"chef", onglet:"equipe", demo:false, journal:[], sites:[], objectifs:null, gsc:null, journalLong:[], site:"", filtreStatut:"actif", sousTickets:"attente", prs:{}, sortis:{}, attente:null, rouvert:{}, info:null, tickets:[], historique:[], demandes:[], fusions:[], recaps:[], clients:[], erreur:null, filtreAgent:"", filtreSite:"" };
+var etat = { agent:"chef", onglet:"equipe", demo:false, journal:[], sites:[], objectifs:null, route:null, gsc:null, journalLong:[], site:"", filtreStatut:"actif", sousTickets:"attente", prs:{}, sortis:{}, attente:null, rouvert:{}, info:null, tickets:[], historique:[], demandes:[], fusions:[], recaps:[], clients:[], erreur:null, filtreAgent:"", filtreSite:"" };
 
 function saisieEnCours(){ var a=document.activeElement; var zs=document.querySelectorAll('textarea[data-champ]'); for(var q=0;q<zs.length;q++){ if(zs[q].value) return true; } if(a && (a.tagName==="TEXTAREA"||a.tagName==="INPUT") && a.value) return true; var m=document.getElementById("msg"); return !!(m && m.value); }
 function esc(s){ return String(s==null?"":s).replace(/[&<>"']/g,function(c){return {"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c];}); }
@@ -277,8 +278,10 @@ function charger(){
   var pg = gh("/repos/"+REPO+"/contents/registre/sites.yaml",{brut:true}).catch(function(){return "";});
   var pd = gh("/repos/"+REPO+"/contents/donnees/search-console.json?ref=donnees",{brut:true}).catch(function(){return null;});
   var po = gh("/repos/"+REPO+"/contents/journal/objectifs.json",{brut:true}).catch(function(){return null;});
+  var pf2 = gh("/repos/"+REPO+"/contents/journal/feuille-de-route.json",{brut:true}).catch(function(){return null;});
   var ph = gh("/repos/"+REPO+"/issues?state=closed&sort=updated&per_page=100").catch(function(){return [];});
-  return Promise.all([pj,pt,pf,pr,pc,pp,ph,pg,pd,po]).then(function(r){
+  return Promise.all([pj,pt,pf,pr,pc,pp,ph,pg,pd,po,pf2]).then(function(r){
+    try{ etat.route = r[10] ? JSON.parse(r[10]) : null; }catch(e){ etat.route=null; }
     try{ etat.objectifs = r[9] ? JSON.parse(r[9]) : null; }catch(e){ etat.objectifs=null; }
     try{ etat.gsc = r[8] ? JSON.parse(r[8]) : null; }catch(e){ etat.gsc=null; }
     etat.sites = lireRegistre(r[7]).sort(function(a,b){return String(a.nom).localeCompare(String(b.nom),"fr");});
@@ -373,13 +376,22 @@ function blocObjectifs(agent){
   l.forEach(function(x){ h+=ligneObjectif(x,!agent); });
   return h+'</div>';
 }
+function blocRoute(){
+  var r=etat.route, g=etat.gsc, h="";
+  if(g&&g.sites){ var c=0,p=0,i=0,ip=0,n=0; Object.keys(g.sites).forEach(function(k){ var x=g.sites[k]; if(x.etat!=="ok") return; n++; c+=x.periode.clics; i+=x.periode.impressions; if(x.precedente){ p+=x.precedente.clics; ip+=x.precedente.impressions; } });
+    h+='<h2>Résultat de tous les sites</h2><p class="tattente" style="margin:-6px 0 10px">'+n+' sites mesurés dans Google, '+g.periode.jours+' derniers jours comparés aux '+g.periode.jours+' précédents. Relevé du '+esc(new Date(g.releve_le).toLocaleDateString("fr-FR"))+'.</p><div class="stats" style="margin-top:0"><div><small>Clics</small><b>'+nb(c)+'</b>'+evol(c,p)+'</div><div><small>Affichages</small><b>'+nb(i)+'</b>'+evol(i,ip)+'</div></div>'; }
+  if(!r) return h;
+  if(r.a_venir&&r.a_venir.length){ h+='<h2>Prochaines optimisations</h2><p class="tattente" style="margin:-6px 0 10px">Classées par gain attendu. Tenues par le Chef d\'équipe.</p>'; r.a_venir.forEach(function(x,k){ var ag=nomAgent(x.agent); h+='<div class="row"><time>'+(k+1)+'</time><div class="b"><span class="tag">'+esc(x.site)+'</span>'+(ag?'<span class="tag">'+esc(ag[1])+'</span>':'')+'<div>'+esc(x.action)+'</div><small class="sous">'+esc(maj(x.chiffre))+(x.besoin?". Il faut : "+esc(x.besoin):"")+'</small></div></div>'; }); }
+  if(r.veilles&&r.veilles.length){ h+='<h2>Veilles</h2>'; r.veilles.forEach(function(x){ var ag=nomAgent(x.agent), ok=/^en place/i.test(x.etat||""); h+='<div class="row"><div class="b">'+(ag?'<span class="tag">'+esc(ag[1])+'</span>':'')+'<span class="tag">'+esc(x.frequence)+'</span><span class="tag '+(ok?"termine":"en_attente")+'">'+esc(x.etat)+'</span><div>'+esc(x.nom)+'</div></div></div>'; }); }
+  return h;
+}
 function vueEquipe(){
   var h='<div class="grid">';
   AGENTS.forEach(function(a){
     var s=etatAgent(a[0]);
     h+='<div class="card" data-agent="'+a[0]+'" style="cursor:pointer"><h3><span class="dot '+s.cls+'"></span>'+esc(a[1])+'</h3><p>'+esc(a[2])+'</p><div class="etat">'+esc(s.txt)+'</div>'+(s.ev?'<p>'+esc(s.ev.resume)+' ('+esc(jourLisible(s.ev.date))+', '+esc(heure(s.ev.date))+')</p>':'')+'<p class="ouvrir">'+(function(){ var n=etat.demandes.filter(function(d){return agentDe(d)===a[0]&&d.state==="open";}).length; return n?n+" demande"+(n>1?"s":"")+" en cours":"Ouvrir le chat"; })()+' →</p></div>';
   });
-  return h+'</div>'+blocObjectifs("");
+  return h+'</div>'+blocObjectifs("")+blocRoute();
 }
 function lireTicket(t){
   var o={options:[],champs:{},aRemplir:[]};
@@ -762,6 +774,7 @@ function donneesExemple(){
   etat.sites=[{id:"site-exemple-a",nom:"Site exemple A",repo:"exemple/site-exemple-a",domaine:"exemple-a.fr",hebergement:"vps",deploiement:"auto",agent_peut_deployer:"oui",blog:"non",offre:"a_confirmer",commercial:"Prénom",statut:"actif",notes:null},{id:"site-exemple-c",nom:"Site exemple C",repo:"exemple/site-exemple-c",domaine:"exemple-c.fr",hebergement:"a_confirmer",deploiement:"a_confirmer",agent_peut_deployer:"a_confirmer",blog:"oui",offre:"a_confirmer",commercial:"Prénom",statut:"actif",notes:"Note d'exemple sur ce site."},{id:"site-exemple-e",nom:"Site exemple E",repo:"a_confirmer",domaine:"a_confirmer",statut:"preprod",commercial:"Prénom"}];
   etat.gsc={releve_le:"2026-12-30",periode:{jours:28},sites:{"exemple-a.fr":{id:"site-exemple-a",propriete:"exemple-a.fr",etat:"ok",periode:{clics:120,impressions:2600,ctr:0.046,position:8.6,clics_mobile:89},precedente:{clics:95,impressions:2100,position:9.4},requetes:[{requete:"exemple de recherche",clics:21,impressions:80,position:4.2},{requete:"autre recherche d'exemple",clics:5,impressions:156,position:9.7}]},"exemple-c.fr":{id:"site-exemple-c",propriete:"exemple-c.fr",etat:"non_verifiee"}}};
   etat.objectifs={semaine:"Semaine d'exemple",objectifs:[{agent:"analyste",site:"site-exemple-a",objectif:"Site exemple A : passer de la 10e à la 5e place sur une recherche",depart:"position 10, affiché 375 fois en 28 jours",pourquoi:"C'est la recherche la plus vue du site",etat:"à démarrer",lien:null},{agent:"sentinelle",site:"tous",objectif:"Plus aucun texte de remplissage visible",depart:"3 sites concernés",pourquoi:"Un visiteur le voit tel quel",etat:"attend tes informations",lien:"https://github.com/exemple/exemple/issues/1"}]};
+  etat.route={veilles:[{nom:"Contrôle de tous les sites",agent:"sentinelle",frequence:"chaque jour",etat:"en place"}],a_venir:[{site:"Site exemple A",action:"Passer dans les 3 premiers sur une recherche",chiffre:"position 4,5, 109 affichages",agent:"analyste",besoin:null}]};
   etat.historique=[{number:8,state:"closed",closed_at:il(4000),comments:0,title:"[proposition] Site exemple D : lien cassé",body:"Agent : sentinelle\nSite : Site exemple D\nProblème : le lien vers la page contact est cassé\nPreuve : pied de page, toutes les pages\nCorrection proposée : corriger l'adresse du lien sur les 6 pages",fil:[{user:{login:"arsnplp"},created_at:il(4100),body:"Accepté"},{user:{login:"arsnplp"},created_at:il(4010),body:"[agent:ouvrier]\nFait : lien corrigé sur 6 pages, demande de fusion validée."}]}];
   etat.tickets=[{number:15,state:"open",comments:0,title:"[information] Site exemple F : mentions légales",body:"Agent : sentinelle\nSite : Site exemple F\nBesoin : informations légales manquantes sur la page mentions légales\nPour : compléter la page mentions légales, 1 page\nChamp : Raison sociale\nChamp : Numéro SIRET\nChamp : Directeur de la publication"},{number:9,state:"open",comments:0,title:"[proposition] Site exemple A : images sans texte alternatif",html_url:"https://github.com/exemple/exemple/issues/9",body:"Agent : sentinelle\nSite : Site exemple A\nProblème : 12 images n'ont pas de texte alternatif\nPreuve : page d'accueil et page services\nGravité : important\nCorrection proposée : ajouter un texte alternatif descriptif sur les 12 images, sans toucher au reste\nRisque de la correction : aucun"},{number:1,state:"open",comments:2,fil:[{user:{login:"arsnplp"},created_at:"2026-12-30T10:00:00Z",body:"B"},{user:{login:"arsnplp"},created_at:"2026-12-30T10:01:00Z",body:"A"}],title:"[décision] Site exemple B : quelle adresse garder ?",html_url:"https://github.com/exemple/exemple/issues/1",body:"Agent : sentinelle\nSite : Site exemple B\nQuestion : quelle est l'adresse officielle du site ?\nConstat : le registre et le code du site ne disent pas la même chose\nA : exemple-b.fr. L'Ouvrier corrige les 13 pages.\nB : www.exemple-b.fr. Le code ne change pas, le registre est corrigé.\nEn attendant : aucun agent ne touche aux adresses de ce site\nRépondre : A ou B en commentaire"}];
   etat.demandes=[{number:2,state:"open",title:"[demande:sentinelle] exemple",body:"Vérifie que tous les sites ont bien leurs mentions légales",created_at:il(50),comments:1,fil:[{user:{login:"arsnplp"},created_at:il(48),body:"[agent:sentinelle]\nCompris : contrôler la page de mentions légales sur tous les sites actifs\nSuite : je te donne la liste des sites où il manque quelque chose"}]}];
