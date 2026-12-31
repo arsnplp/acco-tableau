@@ -187,9 +187,12 @@ article[data-glisse][data-sens="gauche"]::after{content:"Refuser";right:14px;bac
 .row.req{align-items:center;padding:8px 0}
 .row.req span{flex:none;font-size:11px;font-weight:700;color:var(--text);min-width:58px;text-align:right}
 @media(max-width:520px){.row.site .tag.gsc{font-size:0;padding:5px;gap:0}.row.site .tag.gsc i{width:9px;height:9px}}
-.switch{display:inline-flex;max-width:100%;flex-wrap:wrap;border:1px solid var(--border);border-radius:9px;overflow:hidden;background:var(--surface-2);margin-bottom:10px}
-.switch button{height:36px;border:0;border-radius:0;background:none;padding:0 14px;font-size:12px;font-weight:850;color:var(--title)}
+.switch{display:flex;width:100%;border:1px solid var(--border);border-radius:9px;overflow:hidden;background:var(--surface-2);margin-bottom:12px}
+.switch button{flex:1 1 0;min-width:0;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:1px;height:48px;border:0;border-radius:0;background:none;padding:0 4px;font-size:11px;font-weight:800;line-height:1.15;color:var(--text-strong);white-space:nowrap}
+.switch button .c{font-size:15px;font-weight:900;color:var(--title)}
 .switch button.on{background:var(--title);color:var(--bg)}
+.switch button.on .c{color:var(--bg)}
+@media(min-width:700px){.switch{display:inline-flex;width:auto}.switch button{flex:none;flex-direction:row;gap:7px;height:38px;padding:0 16px;font-size:12px}.switch button .c{font-size:12px}}
 .row.site{align-items:center;cursor:pointer}
 .row.site:hover .b div{text-decoration:underline}
 .row.site small{color:var(--text);font-size:12px;font-weight:500}
@@ -459,7 +462,7 @@ function cartePr(p){
 }
 function vueTickets(){
   var tousAtt=etat.tickets.filter(attendMoi).filter(function(t){return !etat.sortis["ticket:"+t.number];}), fus=etat.fusions.filter(function(p){return !etat.sortis["pr:"+p.html_url];}), infos=tousAtt.filter(function(t){return lireTicket(t).type==="information";}), att=tousAtt.filter(function(t){return lireTicket(t).type!=="information";}), cours=etat.tickets.filter(function(t){return !attendMoi(t);}), v=etat.sousTickets;
-  var sw='<div class="switch">'+[["attente","En attente",att.length+fus.length],["infos","Infos à fournir",infos.length],["cours","En cours",cours.length],["traites","Traités",etat.historique.length]].map(function(o){ return '<button data-sous="'+o[0]+'" class="'+(v===o[0]?"on":"")+'">'+o[1]+' ('+o[2]+')</button>'; }).join("")+'</div>';
+  var sw='<div class="switch">'+[["attente","En attente",att.length+fus.length],["infos","Infos",infos.length],["cours","En cours",cours.length],["traites","Traités",etat.historique.length]].map(function(o){ return '<button data-sous="'+o[0]+'" class="'+(v===o[0]?"on":"")+'">'+o[1]+'<span class="c">'+o[2]+'</span></button>'; }).join("")+'</div>';
   if(v==="traites") return sw+vueHistorique();
   if(v==="infos"){
     var f=sw+'<h2>Informations à fournir ('+infos.length+')</h2><p class="tattente" style="margin:-4px 0 12px">Remplis ce que tu as et valide. L\'agent termine sa tâche dès qu\'il a l\'information, et continue le reste en attendant.</p>';
@@ -618,7 +621,7 @@ var STATUTS={actif:["termine","en ligne"],preprod:["en_attente","pré-prod"],en_
 function vueSites(){
   var f=etat.filtreStatut, tous=etat.sites;
   var cpt=function(k){ return tous.filter(function(x){return x.statut===k;}).length; };
-  var h='<div class="switch">'+[["actif","Actifs"],["preprod","Pré-prod"],["en_cours","En cours"],["","Tous"]].map(function(o){ return '<button data-statut="'+o[0]+'" class="'+(f===o[0]?"on":"")+'">'+o[1]+' ('+(o[0]?cpt(o[0]):tous.length)+')</button>'; }).join("")+'</div>';
+  var h='<div class="switch">'+[["actif","Actifs"],["preprod","Pré-prod"],["en_cours","En cours"],["","Tous"]].map(function(o){ return '<button data-statut="'+o[0]+'" class="'+(f===o[0]?"on":"")+'">'+o[1]+'<span class="c">'+(o[0]?cpt(o[0]):tous.length)+'</span></button>'; }).join("")+'</div>';
   var liste=tous.filter(function(x){return !f||x.statut===f;});
   if(!tous.length) return h+'<div class="vide">Le registre des sites est vide ou illisible.</div>';
   if(!liste.length) return h+'<div class="vide">Aucun site dans cette catégorie.</div>';
