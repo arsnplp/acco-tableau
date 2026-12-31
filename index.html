@@ -140,6 +140,20 @@ body.chat-ouvert .banner{margin:12px 16px 0}
 .tcorr.rep small{color:var(--p-green)}
 .tligne small{flex:none;width:74px;font-size:10px;font-weight:800;text-transform:uppercase;letter-spacing:.1em;color:var(--muted)}
 .row.hist[data-pr]:hover .b div{text-decoration:underline}
+article[data-glisse]{touch-action:pan-y;position:relative;will-change:transform;user-select:none;-webkit-user-select:none}
+article[data-glisse].glisse{cursor:grabbing}
+article[data-glisse]::after{content:"";position:absolute;top:12px;padding:5px 12px;border-radius:99px;font-size:12px;font-weight:900;letter-spacing:.06em;text-transform:uppercase;opacity:0;transition:opacity .1s}
+article[data-glisse][data-sens="droite"]{border-color:#22c55e}
+article[data-glisse][data-sens="droite"]::after{content:"Valider";left:14px;background:#22c55e;color:#04210f;opacity:1}
+article[data-glisse][data-sens="gauche"]{border-color:#ef4444}
+article[data-glisse][data-sens="gauche"]::after{content:"Refuser";right:14px;background:#ef4444;color:#fff;opacity:1}
+#toast{position:fixed;left:50%;bottom:calc(84px + env(safe-area-inset-bottom));transform:translate(-50%,20px);z-index:8;display:none;align-items:center;gap:12px;max-width:min(92vw,520px);padding:10px 10px 10px 16px;border-radius:99px;background:#090909;color:#fff;font-size:13px;box-shadow:0 8px 28px rgba(0,0,0,.25)}
+#toast.on{display:flex;animation:monte .18s ease-out forwards}
+#toast span{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+#toast.oui b{color:#4ade80}#toast.non b{color:#f87171}
+#toast button{height:32px;padding:0 14px;font-size:12px;background:#fff;color:#090909;border-color:#fff;flex:none}
+@keyframes monte{to{transform:translate(-50%,0)}}
+@media(hover:hover) and (pointer:fine){.astuce{display:none}}
 .msg{margin:10px 0 0;font-size:15px;line-height:1.5;color:var(--title);font-weight:700}
 .msg.leger{margin-top:6px;font-size:13px;font-weight:500;color:var(--text)}
 .tform{display:grid;gap:10px;margin-top:14px}
@@ -187,6 +201,7 @@ h3.jour{font-size:11px;font-weight:800;text-transform:uppercase;letter-spacing:.
 <div class="topbar"><img src="acco-wordmark.png" alt="ACCO"><span class="sp"></span><small id="maj"></small><button id="rafraichir" title="Rafraîchir" aria-label="Rafraîchir">↻</button><button id="theme" title="Mode jour ou nuit" aria-label="Mode jour ou nuit">◐</button><button id="reglages" title="Réglages" aria-label="Réglages">⚙</button></div>
 <header class="entete"><p class="sur">Espace de travail</p><h1 id="titre">Équipe d'agents</h1><p class="sous" id="sous"></p><span class="stripe" aria-hidden="true"></span></header>
 <main id="vue"></main>
+<div id="toast" role="status" aria-live="polite"></div>
 <nav id="nav"></nav>
 <script>
 "use strict";
@@ -211,7 +226,7 @@ var store = {
   set: function(k,v){ mem[k]=v; try { localStorage.setItem(k,v); } catch(e){} },
   del: function(k){ delete mem[k]; try { localStorage.removeItem(k); } catch(e){} }
 };
-var etat = { agent:"chef", onglet:"equipe", demo:false, journal:[], sites:[], gsc:null, journalLong:[], site:"", filtreStatut:"actif", sousTickets:"attente", prs:{}, rouvert:{}, info:null, tickets:[], historique:[], demandes:[], fusions:[], recaps:[], clients:[], erreur:null, filtreAgent:"", filtreSite:"" };
+var etat = { agent:"chef", onglet:"equipe", demo:false, journal:[], sites:[], gsc:null, journalLong:[], site:"", filtreStatut:"actif", sousTickets:"attente", prs:{}, sortis:{}, attente:null, rouvert:{}, info:null, tickets:[], historique:[], demandes:[], fusions:[], recaps:[], clients:[], erreur:null, filtreAgent:"", filtreSite:"" };
 
 function saisieEnCours(){ var a=document.activeElement; var zs=document.querySelectorAll('textarea[data-champ]'); for(var q=0;q<zs.length;q++){ if(zs[q].value) return true; } if(a && (a.tagName==="TEXTAREA"||a.tagName==="INPUT") && a.value) return true; var m=document.getElementById("msg"); return !!(m && m.value); }
 function esc(s){ return String(s==null?"":s).replace(/[&<>"']/g,function(c){return {"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c];}); }
@@ -275,6 +290,7 @@ function charger(){
     etat.recaps = (Array.isArray(r[3])?r[3]:[]).filter(function(f){return /\.md$/.test(f.name);}).sort(function(a,b){return a.name<b.name?1:-1;});
     etat.clients = (Array.isArray(r[4])?r[4]:[]).filter(function(f){return f.type==="dir";});
     document.getElementById("maj").textContent = "à jour à "+heure(new Date().toISOString());
+    etat.fusions.slice(0,12).forEach(function(p){ var k=infosPr(p); if(k && !etat.prs[p.html_url]) gh("/repos/"+k.o+"/"+k.r+"/pulls/"+k.n).then(function(d){ if(d){ etat.prs[p.html_url]=d; if(etat.onglet==="tickets" && !saisieEnCours()) rendre(); } }).catch(function(){}); });
     return Promise.all(etat.demandes.concat(etat.tickets).filter(function(d){return d.comments>0 && !d.fil;}).map(function(d){ return gh("/repos/"+REPO+"/issues/"+d.number+"/comments?per_page=50").then(function(c){ d.fil=c||[]; }); }));
   }).catch(function(e){ etat.erreur=e.message; }).then(rendre);
 }
@@ -371,7 +387,8 @@ function filTicket(t){
 }
 function carteTicket(t,clos){
   var o=lireTicket(t), ag=nomAgent(o.agent), rep=reponseDe(t), enCours=!clos&&!attendMoi(t), aMoi=!clos&&(attendMoi(t)||!!etat.rouvert[t.number]);
-  var h='<article class="ticket'+(aMoi?" a-moi":"")+'"><div class="tpills"><span class="tag '+(o.type==="decision"?"en_cours":"en_attente")+'">'+(o.type==="decision"?"Décision":o.type==="information"?"Information":"Proposition")+'</span>'+(o.site?'<span class="tag">'+esc(o.site)+'</span>':'')+(ag?'<span class="tag">'+esc(ag[1])+'</span>':'')+(o.gravite?'<span class="tag '+(/critique/i.test(o.gravite)?"echec":"")+'">'+esc(o.gravite)+'</span>':'')+(clos?'<span class="tag termine">traité le '+esc(new Date(t.closed_at).toLocaleDateString("fr-FR"))+'</span>':'')+'</div>';
+  var simple=aMoi&&!clos&&!o.options.length&&!o.aRemplir.length;
+  var h='<article class="ticket'+(aMoi?" a-moi":"")+'"'+(simple?' data-glisse="ticket" data-id="'+t.number+'" data-titre="'+esc(o.titre)+'"':'')+'><div class="tpills"><span class="tag '+(o.type==="decision"?"en_cours":"en_attente")+'">'+(o.type==="decision"?"Décision":o.type==="information"?"Information":"Proposition")+'</span>'+(o.site?'<span class="tag">'+esc(o.site)+'</span>':'')+(ag?'<span class="tag">'+esc(ag[1])+'</span>':'')+(o.gravite?'<span class="tag '+(/critique/i.test(o.gravite)?"echec":"")+'">'+esc(o.gravite)+'</span>':'')+(clos?'<span class="tag termine">traité le '+esc(new Date(t.closed_at).toLocaleDateString("fr-FR"))+'</span>':'')+'</div>';
   h+='<h3>'+esc(o.titre)+'</h3>';
   if(o.constat) h+='<p class="tconstat">'+esc(o.constat)+'</p>';
   if(o.correction) h+='<div class="tcorr"><small>Ce qu\'il propose</small>'+esc(o.correction)+'</div>';
@@ -394,22 +411,23 @@ function titrePr(t){ t=String(t||"").replace(/^\s*\[[^\]]+\]\s*/,""); return t.c
 function maj(t){ t=String(t||"").trim(); return t.charAt(0).toUpperCase()+t.slice(1); }
 function cartePr(p){
   var k=infosPr(p), d=etat.prs[p.html_url], repo=k?k.r:"", regles=repo==="acco-agents";
-  if(!d) return '<div class="row hist" data-pr="'+esc(p.html_url)+'"><div class="b"><span class="tag">'+(regles?"Règles des agents":esc(repo))+'</span><div>'+esc(titrePr(p.title))+'</div></div><button data-pr="'+esc(p.html_url)+'">Voir</button></div>';
+  if(!d) d={body:""};
+  if(false) return '<div class="row hist" data-pr="'+esc(p.html_url)+'"><div class="b"><span class="tag">'+(regles?"Règles des agents":esc(repo))+'</span><div>'+esc(titrePr(p.title))+'</div></div><button data-pr="'+esc(p.html_url)+'">Voir</button></div>';
   var c={}; String(d.body||"").split("\n").forEach(function(l){ var m=/^\s*(Site|Fait|Vérifié|En ligne|Annuler)\s*:\s*(.+)$/.exec(l); if(m) c[m[1]]=m[2].trim(); });
   var effet="";
   if(regles || /sans objet/i.test(c["En ligne"]||"")) effet="Aucun site n'est modifié. Ce sont des consignes pour les agents.";
   else if(/automatique/i.test(c["En ligne"]||"")) effet="Dès que tu valides, le site se met à jour tout seul.";
   else if(c["En ligne"]) effet="Après ta validation : "+c["En ligne"]+".";
-  var h='<article class="ticket a-moi"><div class="tpills"><span class="tag en_cours">À valider</span><span class="tag">'+(regles?"Règles des agents":esc(c["Site"]||repo))+'</span></div><h3>'+esc(titrePr(p.title))+'</h3>';
+  var h='<article class="ticket a-moi" data-glisse="pr" data-id="'+esc(p.html_url)+'" data-titre="'+esc(titrePr(p.title))+'"><div class="tpills"><span class="tag en_cours">À valider</span><span class="tag">'+(regles?"Règles des agents":esc(c["Site"]||repo))+'</span></div><h3>'+esc(titrePr(p.title))+'</h3>';
   h+='<p class="msg">'+esc(c["Fait"]?maj(c["Fait"])+".":"Ouvre le détail pour voir ce qui change.")+'</p>';
   if(effet) h+='<p class="msg leger">'+esc(effet)+'</p>';
   h+='<p class="msg leger">Tu peux revenir en arrière à tout moment.</p>';
-  h+='<div class="tactions"><button class="pri" data-fusion="'+esc(p.html_url)+'">Valider</button><a href="'+esc(lienSur(p.html_url)||"#")+'" target="_blank" rel="noopener"><button type="button">Voir le détail</button></a><button data-prfermer="'+esc(p.html_url)+'">Fermer</button></div></article>';
+  h+='<div class="tactions"><button class="pri" data-fusion="'+esc(p.html_url)+'">Valider</button><button data-prrefus="'+esc(p.html_url)+'">Refuser</button><a href="'+esc(lienSur(p.html_url)||"#")+'" target="_blank" rel="noopener"><button type="button">Voir le détail</button></a></div></article>';
   return h;
 }
 function vueTickets(){
-  var tousAtt=etat.tickets.filter(attendMoi), infos=tousAtt.filter(function(t){return lireTicket(t).type==="information";}), att=tousAtt.filter(function(t){return lireTicket(t).type!=="information";}), cours=etat.tickets.filter(function(t){return !attendMoi(t);}), v=etat.sousTickets;
-  var sw='<div class="switch">'+[["attente","En attente",att.length+etat.fusions.length],["infos","Infos à fournir",infos.length],["cours","En cours",cours.length],["traites","Traités",etat.historique.length]].map(function(o){ return '<button data-sous="'+o[0]+'" class="'+(v===o[0]?"on":"")+'">'+o[1]+' ('+o[2]+')</button>'; }).join("")+'</div>';
+  var tousAtt=etat.tickets.filter(attendMoi).filter(function(t){return !etat.sortis["ticket:"+t.number];}), fus=etat.fusions.filter(function(p){return !etat.sortis["pr:"+p.html_url];}), infos=tousAtt.filter(function(t){return lireTicket(t).type==="information";}), att=tousAtt.filter(function(t){return lireTicket(t).type!=="information";}), cours=etat.tickets.filter(function(t){return !attendMoi(t);}), v=etat.sousTickets;
+  var sw='<div class="switch">'+[["attente","En attente",att.length+fus.length],["infos","Infos à fournir",infos.length],["cours","En cours",cours.length],["traites","Traités",etat.historique.length]].map(function(o){ return '<button data-sous="'+o[0]+'" class="'+(v===o[0]?"on":"")+'">'+o[1]+' ('+o[2]+')</button>'; }).join("")+'</div>';
   if(v==="traites") return sw+vueHistorique();
   if(v==="infos"){
     var f=sw+'<h2>Informations à fournir ('+infos.length+')</h2><p class="tattente" style="margin:-4px 0 12px">Remplis ce que tu as et valide. L\'agent termine sa tâche dès qu\'il a l\'information, et continue le reste en attendant.</p>';
@@ -423,12 +441,12 @@ function vueTickets(){
     cours.forEach(function(t){ c+=carteTicket(t,false); });
     return c;
   }
-  var h=sw+'<h2>Tickets ('+att.length+')</h2>';
+  var h=sw+((att.length||fus.length)?'<p class="tattente astuce" style="margin:-2px 0 10px">Glisse une carte vers la droite pour valider, vers la gauche pour refuser.</p>':'')+'<h2>Tickets ('+att.length+')</h2>';
   if(!att.length) h+='<div class="vide">Aucun ticket en attente.</div>';
   att.forEach(function(t){ h+=carteTicket(t,false); });
-  h+='<h2>Modifications à valider ('+etat.fusions.length+')</h2>';
-  if(!etat.fusions.length) h+='<div class="vide">Rien à valider.</div>';
-  etat.fusions.forEach(function(p){ h+=cartePr(p); });
+  h+='<h2>Modifications à valider ('+fus.length+')</h2>';
+  if(!fus.length) h+='<div class="vide">Rien à valider.</div>';
+  fus.forEach(function(p){ h+=cartePr(p); });
   return h;
 }
 function envoyerInfos(num,bouton){
@@ -440,6 +458,55 @@ function envoyerInfos(num,bouton){
   var corps=lignes.join("\n")+(vides?"\n("+vides+" information"+(vides>1?"s":"")+" pas encore disponible"+(vides>1?"s":"")+")":"");
   gh("/repos/"+REPO+"/issues/"+num+"/comments",{methode:"POST",corps:{body:corps}}).then(function(){ etat.rouvert[num]=false; etat.info="Informations envoyées. L'agent peut terminer sa tâche."; return charger(); }).catch(function(e){ etat.erreur=e.message; rendre(); });
 }
+function agir(type,id,sens,el,valeur){
+  if(etat.attente) executer();
+  var cle=type+":"+id, titre=(el&&el.dataset.titre)||"";
+  var finir=function(){
+    etat.sortis[cle]=true; etat.erreur=null; etat.info=null;
+    etat.attente={type:type,id:id,sens:sens,valeur:valeur||(sens==="droite"?"Accepté":"Refusé"),titre:titre,minuteur:setTimeout(executer,3500)};
+    rendre(); toast();
+  };
+  if(el){ el.style.transition="transform .24s ease-in, opacity .24s ease-in"; el.style.transform="translateX("+(sens==="droite"?"":"-")+"115%) rotate("+(sens==="droite"?"":"-")+"8deg)"; el.style.opacity="0"; setTimeout(finir,230); } else finir();
+}
+function toast(){
+  var z=document.getElementById("toast"), a=etat.attente; if(!z) return;
+  if(!a){ z.className=""; z.innerHTML=""; return; }
+  var mot=a.sens==="gauche"?"Refusé":(a.type==="ticket"&&/^[A-D]$/.test(a.valeur)?"Choix "+a.valeur:"Validé");
+  z.className="on "+(a.sens==="gauche"?"non":"oui"); z.innerHTML='<span><b>'+mot+'</b>'+(a.titre?" : "+esc(a.titre):"")+'</span><button id="annulerAction">Annuler</button>';
+}
+function annulerAction(){ var a=etat.attente; if(!a) return; clearTimeout(a.minuteur); delete etat.sortis[a.type+":"+a.id]; etat.attente=null; toast(); rendre(); }
+function executer(){
+  var a=etat.attente; if(!a) return; clearTimeout(a.minuteur); etat.attente=null; toast();
+  var cle=a.type+":"+a.id, rate=function(msg){ delete etat.sortis[cle]; etat.erreur=msg; rendre(); };
+  if(etat.demo){ etat.info="Mode exemple : rien n'a été envoyé."; rendre(); return; }
+  if(a.type==="ticket"){
+    gh("/repos/"+REPO+"/issues/"+a.id+"/comments",{methode:"POST",corps:{body:a.valeur}}).then(function(){ etat.rouvert[a.id]=false; return charger(); }).then(function(){ delete etat.sortis[cle]; rendre(); }).catch(function(e){ rate(e.message); });
+    return;
+  }
+  var p=null; etat.fusions.forEach(function(x){ if(x.html_url===a.id) p=x; }); var k=p&&infosPr(p); if(!k){ rate("Modification introuvable."); return; }
+  var refus="Tu ne peux pas "+(a.sens==="droite"?"valider":"refuser")+" depuis l'appli pour l'instant : ton accès est en lecture seule. Ouvre « Voir le détail » pour le faire sur GitHub.";
+  var appel=a.sens==="droite" ? gh("/repos/"+k.o+"/"+k.r+"/pulls/"+k.n+"/merge",{methode:"PUT",corps:{merge_method:"merge"}}) : gh("/repos/"+k.o+"/"+k.r+"/pulls/"+k.n,{methode:"PATCH",corps:{state:"closed"}});
+  appel.then(function(r){ if(r===null) throw new Error(refus); delete etat.prs[a.id]; return charger(); }).then(function(){ delete etat.sortis[cle]; rendre(); }).catch(function(e){ rate(/403|405|409|422/.test(e.message)?refus:e.message); });
+}
+(function(){
+  var g=null;
+  function carte(e){ var c=e.target.closest&&e.target.closest("article[data-glisse]"); if(!c||e.target.closest("button,a,input,textarea,select")) return null; return c; }
+  document.addEventListener("pointerdown",function(e){ if(e.pointerType==="mouse"&&e.button!==0) return; var c=carte(e); if(!c) return; g={c:c,x:e.clientX,y:e.clientY,dx:0,actif:false,id:e.pointerId}; });
+  document.addEventListener("pointermove",function(e){
+    if(!g||e.pointerId!==g.id) return; var dx=e.clientX-g.x, dy=e.clientY-g.y;
+    if(!g.actif){ if(Math.abs(dx)<12) return; if(Math.abs(dy)>Math.abs(dx)){ g=null; return; } g.actif=true; g.c.style.transition="none"; g.c.classList.add("glisse"); try{ g.c.setPointerCapture(e.pointerId); }catch(err){} }
+    g.dx=dx; g.c.style.transform="translateX("+dx+"px) rotate("+(dx/28)+"deg)";
+    g.c.setAttribute("data-sens",dx>60?"droite":dx<-60?"gauche":"");
+  });
+  function fin(e){
+    if(!g||(e&&e.pointerId!==g.id)) return; var c=g.c, dx=g.dx, actif=g.actif; g=null; if(!actif) return;
+    var seuil=Math.min(130,c.offsetWidth*0.32); c.classList.remove("glisse"); c.removeAttribute("data-sens");
+    if(Math.abs(dx)>=seuil){ agir(c.dataset.glisse,c.dataset.id,dx>0?"droite":"gauche",c); }
+    else { c.style.transition="transform .2s ease-out"; c.style.transform=""; }
+  }
+  document.addEventListener("pointerup",fin); document.addEventListener("pointercancel",fin);
+  document.addEventListener("visibilitychange",function(){ if(document.visibilityState==="hidden"&&etat.attente) executer(); });
+})();
 function voirPr(url){
   var p=null; etat.fusions.forEach(function(x){ if(x.html_url===url) p=x; }); var k=p&&infosPr(p); if(!k) return;
   if(etat.demo){ etat.prs[url]={body:"Site : exemple.fr\nFait : ajout de rel=nofollow sur le lien de pied de page, 1 page\nVérifié : audit avant et après, 0 point bloquant\nEn ligne : automatique après fusion\nAnnuler : annuler la fusion de cette demande",changed_files:1}; rendre(); return; }
@@ -586,7 +653,7 @@ function rendre(){
   var ag=cle==="agent"?nomAgent(etat.agent):null; var tt=ag?[ag[1],ag[2]]:(TITRES[cle]||TITRES.equipe); if(cle==="site"){ etat.sites.forEach(function(y){ if(y.id===etat.site) tt=[y.nom,inconnu(y.domaine)?"Domaine à confirmer":y.domaine]; }); } document.getElementById("titre").textContent=tt[0]; document.getElementById("sous").textContent=tt[1];
   if(!etat.demo && !store.get("jeton")){ document.getElementById("nav").innerHTML=""; v.innerHTML=vueReglages(); return; }
   var onglets=[["equipe","Équipe"],["sites","Sites"],["tickets","À traiter"],["journal","Journal"],["recaps","Récaps"]];
-  var n=etat.tickets.filter(attendMoi).length+etat.fusions.length;
+  var n=etat.tickets.filter(attendMoi).filter(function(t){return !etat.sortis["ticket:"+t.number];}).length+etat.fusions.filter(function(p){return !etat.sortis["pr:"+p.html_url];}).length;
   document.getElementById("nav").innerHTML=onglets.map(function(o){return '<button data-onglet="'+o[0]+'" class="'+((etat.onglet===o[0]||(etat.onglet==="agent"&&o[0]==="equipe")||(etat.onglet==="site"&&o[0]==="sites"))?"on":"")+'">'+o[1]+(o[0]==="tickets"&&n?'<span class="n">'+n+'</span>':'')+'</button>';}).join("");
   var h="";
   if(etat.demo) h+='<div class="banner">Données d\'exemple, inventées pour montrer l\'écran. Rien ici n\'est réel.</div>';
@@ -618,7 +685,9 @@ document.addEventListener("click",function(e){
   else if(t.dataset.repondre){ repondreDemande(t.dataset.repondre); }
   else if(t.dataset.pr){ voirPr(t.dataset.pr); }
   else if(t.dataset.prfermer){ delete etat.prs[t.dataset.prfermer]; rendre(); }
-  else if(t.dataset.fusion){ fusionner(t.dataset.fusion,t); }
+  else if(t.dataset.fusion){ agir("pr",t.dataset.fusion,"droite",t.closest("article")); }
+  else if(t.dataset.prrefus){ agir("pr",t.dataset.prrefus,"gauche",t.closest("article")); }
+  else if(t.id==="annulerAction"){ annulerAction(); }
   else if(t.dataset.infos){ envoyerInfos(t.dataset.infos,t); }
   else if(t.dataset.rouvrir){ etat.rouvert[t.dataset.rouvrir]=true; rendre(); }
   else if(t.dataset.voir){ voirTicket(t.dataset.voir); }
@@ -626,7 +695,7 @@ document.addEventListener("click",function(e){
   else if(t.dataset.sous){ etat.sousTickets=t.dataset.sous; rendre(); }
   else if(t.dataset.statut!==undefined && t.closest(".switch")){ etat.filtreStatut=t.dataset.statut; rendre(); }
   else if(t.dataset.site){ etat.site=t.dataset.site; etat.onglet="site"; chargerLong(); rendre(); window.scrollTo(0,0); }
-  else if(t.dataset.ticket){ repondre(t.dataset.ticket,t.dataset.lettre,t); }
+  else if(t.dataset.ticket){ agir("ticket",t.dataset.ticket,t.dataset.lettre==="Refusé"?"gauche":"droite",t.closest("article"),t.dataset.lettre); }
   else if(t.dataset.lire){ lire(t.dataset.lire,etat.recaps); }
   else if(t.dataset.client){ lireClient(t.dataset.client); }
 });
