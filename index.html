@@ -140,6 +140,8 @@ body.chat-ouvert .banner{margin:12px 16px 0}
 .tcorr.rep small{color:var(--p-green)}
 .tligne small{flex:none;width:74px;font-size:10px;font-weight:800;text-transform:uppercase;letter-spacing:.1em;color:var(--muted)}
 .row.hist[data-pr]:hover .b div{text-decoration:underline}
+.msg{margin:10px 0 0;font-size:15px;line-height:1.5;color:var(--title);font-weight:700}
+.msg.leger{margin-top:6px;font-size:13px;font-weight:500;color:var(--text)}
 .tform{display:grid;gap:10px;margin-top:14px}
 .tform label{display:grid;gap:5px}
 .tform span{font-size:12px;font-weight:800;color:var(--title)}
@@ -388,14 +390,21 @@ function carteTicket(t,clos){
   return h;
 }
 function infosPr(p){ var m=/github\.com\/([^\/]+)\/([^\/]+)\/pull\/(\d+)/.exec(p.html_url||""); return m?{o:m[1],r:m[2],n:m[3]}:null; }
+function titrePr(t){ t=String(t||"").replace(/^\s*\[[^\]]+\]\s*/,""); return t.charAt(0).toUpperCase()+t.slice(1); }
+function maj(t){ t=String(t||"").trim(); return t.charAt(0).toUpperCase()+t.slice(1); }
 function cartePr(p){
-  var k=infosPr(p), d=etat.prs[p.html_url], repo=k?k.r:"";
-  if(!d) return '<div class="row hist" data-pr="'+esc(p.html_url)+'"><div class="b"><span class="tag">'+esc(repo)+'</span><div>'+esc(p.title)+'</div></div><button data-pr="'+esc(p.html_url)+'">Voir</button></div>';
-  var h='<article class="ticket a-moi"><div class="tpills"><span class="tag en_cours">Demande de fusion</span><span class="tag">'+esc(repo)+'</span>'+(d.changed_files!==undefined?'<span class="tag">'+d.changed_files+' fichier'+(d.changed_files>1?"s":"")+'</span>':'')+'</div><h3>'+esc(p.title)+'</h3>';
-  var lignes=[], reste=[]; String(d.body||"").split("\n").forEach(function(l){ var c=/^\s*(Site|Fait|Vérifié|En ligne|Annuler)\s*:\s*(.+)$/.exec(l); if(c) lignes.push(c); else if(l.trim()) reste.push(l); });
-  if(lignes.length){ h+='<div class="tchoix">'; lignes.forEach(function(c){ h+='<div class="tligne"><small>'+esc(c[1])+'</small><span>'+esc(c[2])+'</span></div>'; }); h+='</div>'; }
-  if(reste.length) h+='<p class="tconstat" style="white-space:pre-wrap">'+esc(reste.join("\n").replace(/\*\*/g,""))+'</p>';
-  h+='<div class="tactions"><button class="pri" data-fusion="'+esc(p.html_url)+'">Valider et fusionner</button><a href="'+esc(lienSur(p.html_url)||"#")+'" target="_blank" rel="noopener"><button type="button">Voir le détail sur GitHub</button></a><button data-prfermer="'+esc(p.html_url)+'">Replier</button></div></article>';
+  var k=infosPr(p), d=etat.prs[p.html_url], repo=k?k.r:"", regles=repo==="acco-agents";
+  if(!d) return '<div class="row hist" data-pr="'+esc(p.html_url)+'"><div class="b"><span class="tag">'+(regles?"Règles des agents":esc(repo))+'</span><div>'+esc(titrePr(p.title))+'</div></div><button data-pr="'+esc(p.html_url)+'">Voir</button></div>';
+  var c={}; String(d.body||"").split("\n").forEach(function(l){ var m=/^\s*(Site|Fait|Vérifié|En ligne|Annuler)\s*:\s*(.+)$/.exec(l); if(m) c[m[1]]=m[2].trim(); });
+  var effet="";
+  if(regles || /sans objet/i.test(c["En ligne"]||"")) effet="Aucun site n'est modifié. Ce sont des consignes pour les agents.";
+  else if(/automatique/i.test(c["En ligne"]||"")) effet="Dès que tu valides, le site se met à jour tout seul.";
+  else if(c["En ligne"]) effet="Après ta validation : "+c["En ligne"]+".";
+  var h='<article class="ticket a-moi"><div class="tpills"><span class="tag en_cours">À valider</span><span class="tag">'+(regles?"Règles des agents":esc(c["Site"]||repo))+'</span></div><h3>'+esc(titrePr(p.title))+'</h3>';
+  h+='<p class="msg">'+esc(c["Fait"]?maj(c["Fait"])+".":"Ouvre le détail pour voir ce qui change.")+'</p>';
+  if(effet) h+='<p class="msg leger">'+esc(effet)+'</p>';
+  h+='<p class="msg leger">Tu peux revenir en arrière à tout moment.</p>';
+  h+='<div class="tactions"><button class="pri" data-fusion="'+esc(p.html_url)+'">Valider</button><a href="'+esc(lienSur(p.html_url)||"#")+'" target="_blank" rel="noopener"><button type="button">Voir le détail</button></a><button data-prfermer="'+esc(p.html_url)+'">Fermer</button></div></article>';
   return h;
 }
 function vueTickets(){
@@ -417,7 +426,7 @@ function vueTickets(){
   var h=sw+'<h2>Tickets ('+att.length+')</h2>';
   if(!att.length) h+='<div class="vide">Aucun ticket en attente.</div>';
   att.forEach(function(t){ h+=carteTicket(t,false); });
-  h+='<h2>Demandes de fusion à valider ('+etat.fusions.length+')</h2>';
+  h+='<h2>Modifications à valider ('+etat.fusions.length+')</h2>';
   if(!etat.fusions.length) h+='<div class="vide">Rien à valider.</div>';
   etat.fusions.forEach(function(p){ h+=cartePr(p); });
   return h;
@@ -439,12 +448,12 @@ function voirPr(url){
 function fusionner(url,bouton){
   var p=null; etat.fusions.forEach(function(x){ if(x.html_url===url) p=x; }); var k=p&&infosPr(p); if(!k) return;
   if(etat.demo){ etat.erreur="Mode exemple : rien n'a été fusionné."; rendre(); return; }
-  if(bouton.dataset.sur!=="1"){ bouton.dataset.sur="1"; bouton.textContent="Confirmer la fusion ?"; return; }
-  bouton.disabled=true; bouton.textContent="Fusion en cours…";
+  if(bouton.dataset.sur!=="1"){ bouton.dataset.sur="1"; bouton.textContent="Confirmer ?"; return; }
+  bouton.disabled=true; bouton.textContent="Validation…";
   gh("/repos/"+k.o+"/"+k.r+"/pulls/"+k.n+"/merge",{methode:"PUT",corps:{merge_method:"merge"}}).then(function(r){
-    if(r===null) throw new Error("Ton jeton ne permet pas de fusionner sur "+k.r+". Utilise « Voir le détail sur GitHub » pour valider là-bas.");
-    delete etat.prs[url]; etat.info="Demande fusionnée : "+p.title; return charger();
-  }).catch(function(e){ etat.erreur=/403|405|409/.test(e.message)?"GitHub a refusé la fusion sur "+k.r+" : ton jeton n'a pas ce droit, ou la demande n'est pas fusionnable. Utilise « Voir le détail sur GitHub ».":e.message; rendre(); });
+    if(r===null) throw new Error("Tu ne peux pas valider depuis l'appli pour l'instant. Clique sur « Voir le détail », puis sur le bouton vert « Merge pull request ».");
+    delete etat.prs[url]; etat.info="Validé : "+titrePr(p.title); return charger();
+  }).catch(function(e){ etat.erreur=/403|405|409/.test(e.message)?"Tu ne peux pas valider depuis l'appli pour l'instant. Clique sur « Voir le détail », puis sur le bouton vert « Merge pull request ».":e.message; rendre(); });
 }
 function vueHistorique(){
   var h='<h2>Tickets traités ('+etat.historique.length+')</h2>';
